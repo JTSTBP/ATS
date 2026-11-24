@@ -294,7 +294,7 @@ export const ManagerCandidates = ({ initialJobTitleFilter = "all", initialFormOp
     stageNameForHistory?: string,
     nextStageName?: string
   ) => {
-    const needsModal = ["Interviewed", "Selected", "Joined", "Rejected", "Dropped"].includes(newStatus);
+    const needsModal = ["Shortlisted", "Hold", "Interviewed", "Selected", "Joined", "Rejected", "Dropped"].includes(newStatus);
 
     if (needsModal) {
       setPendingStatusChange({
