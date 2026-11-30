@@ -1,3 +1,4 @@
+import { getRequirementFilterOptions } from "../../utils/candidateRequirementFilters";
 import CandidateProfileCard, { CandidateStatusTabs } from '../Common/CandidateProfileCard';
 import { useState, useEffect, useMemo, useRef } from "react";
 import {
@@ -418,11 +419,6 @@ export const ManagerCandidates = ({ initialJobTitleFilter = "all", initialFormOp
     }
   };
 
-  const clientOptions = [
-    { value: "all", label: "All Clients" },
-    ...clients.map(c => ({ value: c._id, label: c.companyName }))
-  ];
-
   const managerVisibleJobs = useMemo(() => {
     if (!user || !jobs || !users) return [];
     if (user.designation?.toLowerCase() === "admin") return jobs;
@@ -466,18 +462,25 @@ export const ManagerCandidates = ({ initialJobTitleFilter = "all", initialFormOp
     });
   }, [jobs, user, users]);
 
+  const { clientIds, titles, matchingJobs } = getRequirementFilterOptions(
+    managerVisibleJobs,
+    filterClient === "all" ? undefined : filterClient,
+    filterJobTitle === "all" ? undefined : filterJobTitle
+  );
+  const clientOptions = [
+    { value: "all", label: "All Clients" },
+    ...clients.filter(c => filterJobTitle === "all" || clientIds.has(c._id))
+      .map(c => ({ value: c._id, label: c.companyName }))
+  ];
   const jobOptions = [
-    { value: "all", label: "All Job Titles" },
-    ...managerVisibleJobs
-      .filter(j => filterClient === "all" || (typeof j.clientId === 'object' ? j.clientId?._id : j.clientId) === filterClient)
-      .map(j => ({ value: j.title, label: j.title }))
+    { value: "all", label: "All Designations" },
+    ...titles.map(title => ({ value: title, label: title }))
   ];
 
-  const selectedJob = jobs.find(j => j.title === filterJobTitle);
-  const availableStages = selectedJob?.stages || [];
+  const stageNames = new Set(matchingJobs.flatMap(job => (job.stages || []).map(stage => stage.name)));
   const stageOptions = [
     { value: "all", label: "All Stages" },
-    ...availableStages.map((s: any) => ({ value: s.name, label: s.name }))
+    ...Array.from(stageNames, name => ({ value: name, label: name }))
   ];
 
   const reporterOptions = useMemo(() => {
@@ -562,7 +565,7 @@ export const ManagerCandidates = ({ initialJobTitleFilter = "all", initialFormOp
             <SearchableSelect
               options={clientOptions}
               value={filterClient}
-              onChange={(val) => { setFilterClient(val); setFilterJobTitle("all"); setCurrentPage(1); }}
+              onChange={(val) => { setFilterClient(val); setFilterStage("all"); setCurrentPage(1); }}
               placeholder="All Clients"
             />
           </div>

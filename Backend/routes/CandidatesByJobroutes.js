@@ -344,7 +344,7 @@ router.get("/", async (req, res) => {
       {
         $match: {
           ...buildClientFilter(client),
-          ...(jobTitle && jobTitle !== "all" ? { "job.title": new RegExp(jobTitle, "i") } : {}),
+          ...(jobTitle && jobTitle !== "all" ? { "job.title": new RegExp("^" + jobTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", "i") } : {}),
           ...(reporterId && reporterId !== "all" ? { "reporter._id": new mongoose.Types.ObjectId(reporterId) } : {}),
           ...(recruiterId && recruiterId !== "all" ? { "creator._id": new mongoose.Types.ObjectId(recruiterId) } : {}),
           ...(jobStatus && jobStatus !== "all" ? { "job.status": jobStatus } : {})
@@ -808,7 +808,7 @@ router.get("/role-based-candidates", async (req, res) => {
       {
         $match: {
           ...buildClientFilter(client),
-          ...(jobTitle && jobTitle !== "all" ? { "job.title": new RegExp(jobTitle, "i") } : {}),
+          ...(jobTitle && jobTitle !== "all" ? { "job.title": new RegExp("^" + jobTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", "i") } : {}),
           ...(reporterId && reporterId !== "all" ? { "reporter._id": new mongoose.Types.ObjectId(reporterId) } : {}),
           ...(recruiterId && recruiterId !== "all" ? { "creator._id": new mongoose.Types.ObjectId(recruiterId) } : {}),
           ...(jobStatus && jobStatus !== "all" ? { "job.status": jobStatus } : {})

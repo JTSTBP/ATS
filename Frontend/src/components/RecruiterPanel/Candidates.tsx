@@ -1,3 +1,4 @@
+import { getRequirementFilterOptions } from "../../utils/candidateRequirementFilters";
 import CandidateProfileCard, { CandidateStatusTabs } from '../Common/CandidateProfileCard';
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -11,7 +12,7 @@ import {
 } from "lucide-react";
 import { useCandidateContext } from "../../context/CandidatesProvider";
 import { useAuth } from "../../context/AuthProvider";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useJobContext } from "../../context/DataProvider";
 import CandidateModal from "./CandidateModal";
@@ -271,21 +272,17 @@ export default function Candidates() {
     }
   };
 
-  // 📋 Get Unique Job Titles from JOBS Context
-  const uniqueJobTitles = useMemo(() => {
-    const titles = new Set<string>();
-    jobs.forEach((j) => titles.add(j.title));
-    return Array.from(titles);
-  }, [jobs]);
-
-  // 🏢 Get Unique Clients from JOBS Context
-  const uniqueClients = useMemo(() => {
-    const clients = new Set<string>();
-    jobs.forEach((j) => {
-      if (j.clientId?.companyName) clients.add(j.clientId.companyName);
-    });
-    return Array.from(clients).sort();
-  }, [jobs]);
+  const { clientIds, titles: uniqueJobTitles } = getRequirementFilterOptions(
+    jobs,
+    clientFilter || undefined,
+    jobTitleFilter === "All" ? undefined : jobTitleFilter
+  );
+  const uniqueClients = new Map<string, string>();
+  for (const { clientId } of jobs) {
+    if (clientId?._id && clientId.companyName && clientIds.has(clientId._id)) {
+      uniqueClients.set(clientId._id, clientId.companyName);
+    }
+  }
 
   return (
     <>
@@ -340,7 +337,7 @@ export default function Candidates() {
                   <SearchableSelect
                     options={[
                       { value: '', label: 'All Clients' },
-                      ...uniqueClients.map(c => ({ value: c, label: c }))
+                      ...Array.from(uniqueClients, ([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label))
                     ]}
                     value={clientFilter}
                     onChange={(val) => setClientFilter(val)}

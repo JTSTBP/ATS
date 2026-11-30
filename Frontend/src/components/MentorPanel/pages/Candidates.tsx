@@ -1,3 +1,4 @@
+import { getRequirementFilterOptions } from "../../../utils/candidateRequirementFilters";
 import CandidateProfileCard, { CandidateStatusTabs } from '../../Common/CandidateProfileCard';
 import { useState, useEffect, useMemo } from "react";
 import LineupApprovals from '../LineupApprovals';
@@ -284,11 +285,12 @@ export const CandidatesManager = ({ initialJobTitleFilter = "all", initialFormOp
   };
 
 
-  // Get unique job titles from JOBS context for the filter dropdown
-  // This replaces the old logic that derived it from loaded candidates (which we don't have all of now)
-  const uniqueJobTitles = Array.isArray(jobs)
-    ? Array.from(new Set(jobs.map((j) => j.title).filter(Boolean))).sort()
-    : [];
+  const { clientIds, titles: uniqueJobTitles } = getRequirementFilterOptions(
+    jobs,
+    filterClient === "all" ? undefined : filterClient,
+    filterJobTitle === "all" ? undefined : filterJobTitle
+  );
+  const availableClients = clients.filter(client => filterJobTitle === "all" || clientIds.has(client._id));
 
 
 
@@ -417,8 +419,8 @@ export const CandidatesManager = ({ initialJobTitleFilter = "all", initialFormOp
               className="w-full px-4 py-2 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all text-sm font-semibold text-gray-700"
             >
               <option value="all">All Clients</option>
-              {clients.map((client: any) => (
-                <option key={client._id} value={client.companyName}>
+              {availableClients.map((client: any) => (
+                <option key={client._id} value={client._id}>
                   {client.companyName}
                 </option>
               ))}

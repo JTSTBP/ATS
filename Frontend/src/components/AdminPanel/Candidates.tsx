@@ -1,3 +1,4 @@
+import { getRequirementFilterOptions } from "../../utils/candidateRequirementFilters";
 import "./candidate-design.css";
 import { candidatePresentation } from "../../utils/candidatePresentation";
 import { useState, useEffect } from "react";
@@ -245,12 +246,12 @@ export const AdminCandidates = ({ initialJobTitleFilter = "all", initialFormOpen
     }, [searchTerm, statusFilter, filterClient, filterJobTitle, filterReporter, filterRecruiter, filterJobStatus, startDate, endDate, joinStartDate, joinEndDate, selectStartDate, selectEndDate]);
 
 
-    // 3️⃣ Get unique job titles from JOBS CONTEXT instead of candidates (since candidates are paginated)
-    const uniqueJobTitles = Array.from(
-        new Set(
-            (jobs || []).map((j: any) => j.title).filter(Boolean)
-        )
-    ).sort();
+    const { clientIds, titles: uniqueJobTitles } = getRequirementFilterOptions(
+      jobs,
+      filterClient === "all" ? undefined : filterClient,
+      filterJobTitle === "all" ? undefined : filterJobTitle
+    );
+    const availableClients = clients.filter(client => filterJobTitle === "all" || clientIds.has(client._id));
 
 
 
@@ -450,7 +451,7 @@ export const AdminCandidates = ({ initialJobTitleFilter = "all", initialFormOpen
                         <SearchableSelect
                             options={[
                                 { value: 'all', label: 'All Clients' },
-                                ...clients.map(c => ({ value: c.companyName, label: c.companyName }))
+                                ...availableClients.map(c => ({ value: c._id, label: c.companyName }))
                             ]}
                             value={filterClient}
                             onChange={(val) => setFilterClient(val)}
