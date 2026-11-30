@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 interface StatusUpdateModalProps {
     isOpen: boolean;
     onClose: () => void;
-    onConfirm: (comment: string, joiningDate?: string, offerLetter?: File, selectionDate?: string, expectedJoiningDate?: string, rejectedBy?: string, ctc?: string, rejectionReason?: string, stageNameForHistory?: string, stageStatus?: string, stageNotes?: string) => void;
+    onConfirm: (comment: string, joiningDate?: string, offerLetter?: File, selectionDate?: string, expectedJoiningDate?: string, rejectedBy?: string, ctc?: string, rejectionReason?: string, stageNameForHistory?: string, stageStatus?: string, stageNotes?: string, atsScore?: string) => void;
     newStatus: string;
     candidateName?: string;
     isCommentOnly?: boolean;
@@ -13,6 +13,8 @@ interface StatusUpdateModalProps {
     currentSelectionDate?: string;
     currentExpectedJoiningDate?: string;
     currentRejectedBy?: string;
+    shortlistAtsScore?: string;
+    recruiterAtsScore?: string | number;
     currentCTC?: string;
     droppedBy?: string;
     isLoading?: boolean;
@@ -31,12 +33,15 @@ export const StatusUpdateModal: React.FC<StatusUpdateModalProps> = ({
     currentSelectionDate,
     currentExpectedJoiningDate,
     currentRejectedBy,
+    shortlistAtsScore,
+    recruiterAtsScore,
     currentCTC,
     isLoading = false,
     stageNameForHistory,
     nextStageName,
     droppedBy: propDroppedBy,
 }) => {
+    const [atsScore, setAtsScore] = useState("");
     const [comment, setComment] = useState("");
     const [joiningDate, setJoiningDate] = useState("");
     const [offerLetter, setOfferLetter] = useState<File | undefined>(undefined);
@@ -54,6 +59,7 @@ export const StatusUpdateModal: React.FC<StatusUpdateModalProps> = ({
     useEffect(() => {
         if (isOpen) {
             setComment("");
+            setAtsScore(shortlistAtsScore ?? "");
             setJoiningDate(currentJoiningDate ? new Date(currentJoiningDate).toISOString().split('T')[0] : "");
             setOfferLetter(undefined);
             setSelectionDate(currentSelectionDate ? new Date(currentSelectionDate).toISOString().split('T')[0] : "");
@@ -65,7 +71,7 @@ export const StatusUpdateModal: React.FC<StatusUpdateModalProps> = ({
             setStageStatus("Selected");
             setStageNotes("");
         }
-    }, [isOpen, currentJoiningDate, currentSelectionDate, currentExpectedJoiningDate, currentRejectedBy, propDroppedBy, currentCTC]);
+    }, [isOpen, currentJoiningDate, currentSelectionDate, currentExpectedJoiningDate, currentRejectedBy, propDroppedBy, currentCTC, shortlistAtsScore]);
 
     const isJoined = newStatus === "Joined";
     const isSelected = newStatus === "Selected";
@@ -76,6 +82,8 @@ export const StatusUpdateModal: React.FC<StatusUpdateModalProps> = ({
     // Role detection logic
     const effectiveRejectedBy = (isInterviewUpdate && stageStatus === "Rejected") ? "Client" : rejectedBy;
     const effectiveDroppedBy = (isInterviewUpdate && newStatus === "Dropped") ? "Client" : droppedBy;
+
+    const showAtsScore = shortlistAtsScore !== undefined && newStatus === "Shortlisted" && !isCommentOnly;
 
     if (!isOpen) return null;
 
@@ -315,6 +323,26 @@ export const StatusUpdateModal: React.FC<StatusUpdateModalProps> = ({
                             </div>
                         )}
 
+                        {showAtsScore && (
+                            <label className="mb-4 block text-sm font-medium text-gray-700">
+                                {recruiterAtsScore != null && recruiterAtsScore !== "" && (
+                                    <span className="mb-2 block font-normal">Recruiter ATS Score: {recruiterAtsScore}</span>
+                                )}
+                                Shortlist ATS Score <span className="text-red-500">*</span>
+                                <input
+                                    type="number"
+                                    aria-label="Shortlist ATS Score"
+                                    min={0}
+                                    max={100}
+                                    step="any"
+                                    required
+                                    value={atsScore}
+                                    onChange={(event) => setAtsScore(event.target.value)}
+                                    className="mt-2 block w-full rounded-lg border border-gray-300 p-3"
+                                    placeholder="0 to 100"
+                                />
+                            </label>
+                        )}
                         <label className="block text-sm font-medium text-gray-700 mb-2">
                             {isRejected ? "Rejection Remarks" : (isDropped ? "Reason for Drop" : "Add a Comment (Optional)")} {(isDropped || isRejected) && <span className="text-red-500">*</span>}
                         </label>
@@ -368,6 +396,11 @@ export const StatusUpdateModal: React.FC<StatusUpdateModalProps> = ({
                                     return;
                                 }
 
+                                if (showAtsScore && (!atsScore.trim() || !Number.isFinite(Number(atsScore)) || Number(atsScore) < 0 || Number(atsScore) > 100)) {
+                                    alert("Enter an ATS Score between 0 and 100.");
+                                    return;
+                                }
+
                                 // Pass additional stage details if applicable
                                 const finalRejectedBy = isRejected ? (rejectedBy || effectiveRejectedBy) : undefined;
                                 const finalDroppedBy = isDropped ? (droppedBy || effectiveDroppedBy) : undefined;
@@ -383,7 +416,8 @@ export const StatusUpdateModal: React.FC<StatusUpdateModalProps> = ({
                                     rejectionReason,
                                     isInterviewUpdate ? stageNameForHistory : undefined, // Pass stage name for history
                                     isInterviewUpdate ? stageStatus : undefined,
-                                    isInterviewUpdate ? stageStatus === "Rejected" ? comment : stageNotes : undefined // Use comment as stage notes for rejection
+                                    isInterviewUpdate ? stageStatus === "Rejected" ? comment : stageNotes : undefined,
+                                    showAtsScore ? atsScore.trim() : undefined
                                 );
                             }}
                             className={`px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 font-medium transition-colors shadow-sm flex items-center gap-2 ${isLoading ? "opacity-70 cursor-not-allowed" : ""}`}

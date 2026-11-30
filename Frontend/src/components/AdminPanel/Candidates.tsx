@@ -341,7 +341,8 @@ export const AdminCandidates = ({ initialJobTitleFilter = "all", initialFormOpen
         rejectionReason?: string,
         stageNameForHistory?: string,
         stageStatus?: string,
-        stageNotes?: string
+        stageNotes?: string,
+        atsScore?: string
     ) => {
         setIsLoading(true);
         try {
@@ -362,7 +363,8 @@ export const AdminCandidates = ({ initialJobTitleFilter = "all", initialFormOpen
                     offeredCTC,
                     pendingStatusChange.droppedBy, // This comes from pendingStatusChange
                     rejectionReason,
-                    stageNameForHistory // Pass stage name for history
+                    stageNameForHistory,
+                    atsScore
                 );
 
                 if (updatedCandidate) {
@@ -1039,6 +1041,8 @@ export const AdminCandidates = ({ initialJobTitleFilter = "all", initialFormOpen
                 onConfirm={confirmStatusChange}
                 isLoading={isLoading}
                 newStatus={pendingStatusChange?.newStatus || ""}
+                recruiterAtsScore={paginatedCandidates.find(candidate => candidate._id === pendingStatusChange?.candidateId)?.dynamicFields?.["ATS Score"]}
+                shortlistAtsScore={String(paginatedCandidates.find(candidate => candidate._id === pendingStatusChange?.candidateId)?.dynamicFields?.["Shortlist ATS Score"] ?? "")}
                 candidateName={paginatedCandidates.find((c: any) => c._id === pendingStatusChange?.candidateId)?.dynamicFields?.candidateName}
                 currentJoiningDate={pendingStatusChange?.currentJoiningDate}
                 currentSelectionDate={pendingStatusChange?.currentSelectionDate}

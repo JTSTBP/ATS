@@ -115,7 +115,8 @@ type CandidateContextType = {
     offeredCTC?: string,
     droppedBy?: string,
     rejectionReason?: string,
-    stageNameForHistory?: string
+    stageNameForHistory?: string,
+    atsScore?: string
   ) => Promise<Candidate | null>;
   addComment: (candidateId: string, authorId: string, text: string) => Promise<boolean>;
   deleteComment: (candidateId: string, commentId: string) => Promise<boolean>;
@@ -533,7 +534,8 @@ export const CandidateProvider: React.FC<{ children: React.ReactNode }> = ({
     offeredCTC?: string,
     droppedBy?: string,
     rejectionReason?: string,
-    stageNameForHistory?: string
+    stageNameForHistory?: string,
+    atsScore?: string
   ) => {
     try {
       // Use FormData if there's a file to upload
@@ -554,6 +556,7 @@ export const CandidateProvider: React.FC<{ children: React.ReactNode }> = ({
       if (offeredCTC) formData.append("offeredCTC", offeredCTC);
       if (droppedBy) formData.append("droppedBy", droppedBy);
       if (rejectionReason) formData.append("rejectionReason", rejectionReason);
+      if (atsScore !== undefined) formData.append("atsScore", atsScore);
 
       const { data } = await axios.patch(`${API_URL}/${id}/status`, formData, {
         // headers: { "Content-Type": "multipart/form-data" }

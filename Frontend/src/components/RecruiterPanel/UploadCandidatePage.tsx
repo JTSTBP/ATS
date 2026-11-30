@@ -145,8 +145,16 @@ export default function UploadCandidatePage() {
     const { createCandidate } = useCandidateContext();
     const { user } = useAuth();
 
+    const [atsScore, setAtsScore] = useState("");
+
     const handleUpload = async () => {
         if (!file || !job) return;
+
+        const score = Number(atsScore);
+        if (!atsScore.trim() || !Number.isFinite(score) || score < 0 || score > 100) {
+            alert("Enter an ATS Score between 0 and 100.");
+            return;
+        }
 
         // Validate required fields
         const missingFields = job.candidateFields?.filter(field => 
@@ -189,7 +197,7 @@ export default function UploadCandidatePage() {
             const payload = {
                 jobId: job._id as string,
                 createdBy: user?._id || "",
-                dynamicFields: { ...formData, ...screeningAnswers },
+                dynamicFields: { ...formData, ...screeningAnswers, "ATS Score": atsScore.trim() },
                 // Add these if your form collects them, otherwise they might be empty or part of dynamicFields
                 linkedinUrl: formData.linkedinUrl || "",
                 portfolioUrl: formData.portfolioUrl || "",
@@ -339,6 +347,20 @@ export default function UploadCandidatePage() {
                             <div className="space-y-4 mb-6">
                                 <h4 className="font-semibold text-slate-800 text-sm mb-3">CANDIDATE INFORMATION</h4>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <label className="block text-xs font-medium text-slate-700">
+                                        ATS Score <span className="text-red-500">*</span>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            max={100}
+                                            step="any"
+                                            required
+                                            value={atsScore}
+                                            onChange={(e) => setAtsScore(e.target.value)}
+                                            placeholder="0 to 100"
+                                            className="mt-1.5 w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+                                        />
+                                    </label>
                                     {job.candidateFields?.filter(field => !field.name.toLowerCase().includes('current company')).map((field) => (
                                         <div key={field.id} className={field.type === 'textarea' ? 'md:col-span-2' : ''}>
                                             <label className="block text-xs font-medium text-slate-700 mb-1.5">

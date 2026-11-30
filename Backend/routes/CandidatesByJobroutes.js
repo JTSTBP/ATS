@@ -512,6 +512,21 @@ router.post("/", upload.single("resume"), async (req, res) => {
       });
     }
 
+    if (creator?.designation === "Recruiter") {
+      const rawScore = parsedFields?.["ATS Score"];
+      const score = typeof rawScore === "number" || typeof rawScore === "string" && rawScore.trim()
+        ? Number(rawScore)
+        : NaN;
+      if (!Number.isFinite(score) || score < 0 || score > 100) {
+        if (req.file) await deleteFile(req.file.location || req.file.path);
+        return res.status(400).json({
+          success: false,
+          message: "Enter an ATS Score between 0 and 100.",
+        });
+      }
+      parsedFields["ATS Score"] = String(score);
+    }
+
     // 2️⃣ Check for duplicate candidate (same email or phone for this job)
     const email = parsedFields.Email || parsedFields.email;
     const phone = parsedFields.Phone || parsedFields.phone;
@@ -1328,7 +1343,7 @@ router.put("/:id", upload.single("resume"), async (req, res) => {
 // 🔁 Update candidate status only
 router.patch("/:id/status", offerLetterUpload.single("offerLetter"), async (req, res) => {
   try {
-    const { status, role, interviewStage, stageStatus, stageNotes, joiningDate, selectionDate, expectedJoiningDate, rejectedBy, droppedBy, rejectionReason, comment, stageNameForHistory } = req.body;
+    const { atsScore, status, role, interviewStage, stageStatus, stageNotes, joiningDate, selectionDate, expectedJoiningDate, rejectedBy, droppedBy, rejectionReason, comment, stageNameForHistory } = req.body;
 
     // Get existing candidate to detect changes
     const existingCandidate = await Candidate.findById(req.params.id).populate('jobId', 'title');
@@ -1422,6 +1437,18 @@ router.patch("/:id/status", offerLetterUpload.single("offerLetter"), async (req,
     }
 
     const updateData = { status, UpdatedStatusBy: role };
+
+    if (atsScore !== undefined) {
+      const score = typeof atsScore === "string" && atsScore.trim() ? Number(atsScore) : NaN;
+      if (status !== "Shortlisted" || !Number.isFinite(score) || score < 0 || score > 100) {
+        return res.status(400).json({ success: false, message: "Enter an ATS Score between 0 and 100 when shortlisting." });
+      }
+      const reviewer = mongoose.isValidObjectId(role) ? await User.findById(role).select("designation") : null;
+      if (!["Admin", "Mentor", "Manager"].includes(reviewer?.designation)) {
+        return res.status(403).json({ success: false, message: "Only admins, mentors, and managers can update the ATS Score when shortlisting." });
+      }
+      updateData["dynamicFields.Shortlist ATS Score"] = String(score);
+    }
 
     if (comment) {
       updateData.notes = comment;

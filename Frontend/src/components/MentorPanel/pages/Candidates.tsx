@@ -163,7 +163,8 @@ export const CandidatesManager = ({ initialJobTitleFilter = "all", initialFormOp
     rejectionReason?: string,
     stageNameForHistory?: string,
     stageStatus?: string,
-    stageNotes?: string
+    stageNotes?: string,
+    atsScore?: string
   ) => {
     if (!pendingStatusChange) return;
 
@@ -171,7 +172,7 @@ export const CandidatesManager = ({ initialJobTitleFilter = "all", initialFormOp
     const droppedByValue = pendingStatusChange.newStatus === "Dropped" ? pendingStatusChange.droppedBy : undefined;
     const rejectedByValue = (pendingStatusChange.newStatus === "Rejected" || stageStatus === "Rejected") ? rejectedBy : undefined;
 
-    await updateStatus(
+    const updated = await updateStatus(
       pendingStatusChange.candidateId,
       stageStatus === "Rejected" ? "Rejected" : pendingStatusChange.newStatus,
       user?._id || "",
@@ -187,8 +188,13 @@ export const CandidatesManager = ({ initialJobTitleFilter = "all", initialFormOp
       offeredCTC,
       droppedByValue,
       rejectionReason,
-      stageNameForHistory
+      stageNameForHistory,
+      atsScore
     );
+    if (!updated) {
+      toast.error("Failed to update status");
+      return;
+    }
 
     if (user?._id && user?.designation) {
       fetchRoleBasedCandidates(user._id, user.designation, currentPage, limit, {
@@ -822,6 +828,8 @@ details={<>{statusFilter === "Joined" && (
         }}
         onConfirm={confirmStatusChange}
         newStatus={pendingStatusChange?.newStatus || ""}
+        recruiterAtsScore={paginatedCandidates.find(candidate => candidate._id === pendingStatusChange?.candidateId)?.dynamicFields?.["ATS Score"]}
+        shortlistAtsScore={String(paginatedCandidates.find(candidate => candidate._id === pendingStatusChange?.candidateId)?.dynamicFields?.["Shortlist ATS Score"] ?? "")}
         candidateName={paginatedCandidates.find((c: any) => c._id === pendingStatusChange?.candidateId)?.dynamicFields?.candidateName}
         currentJoiningDate={pendingStatusChange?.currentJoiningDate}
         currentSelectionDate={pendingStatusChange?.currentSelectionDate}

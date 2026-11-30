@@ -405,7 +405,7 @@ const CandidatesList = () => {
     setStatusModalOpen(true);
   };
 
-  const confirmStatusAction = async (comment: string, joiningDate?: string, offerLetter?: File, selectionDate?: string, expectedJoiningDate?: string, rejectedBy?: string, offeredCTC?: string, rejectionReason?: string) => {
+  const confirmStatusAction = async (comment: string, joiningDate?: string, offerLetter?: File, selectionDate?: string, expectedJoiningDate?: string, rejectedBy?: string, offeredCTC?: string, rejectionReason?: string, _stageName?: string, _stageStatus?: string, _stageNotes?: string, atsScore?: string) => {
     if (!pendingAction) return;
 
     if (pendingAction.type === 'reject' || pendingAction.type === 'statusChange') {
@@ -429,7 +429,8 @@ const CandidatesList = () => {
         offeredCTC,
         droppedByValue,
         rejectionReason,
-        pendingAction.stageNameForHistory
+        pendingAction.stageNameForHistory,
+        atsScore
       );
 
       if (success) {
@@ -440,6 +441,7 @@ const CandidatesList = () => {
         }
       } else {
         toast.error("Failed to update status");
+        return;
       }
     } else if (pendingAction.type === 'commentOnly') {
       const success = await addComment(
@@ -1062,7 +1064,9 @@ const CandidatesList = () => {
                         { label: 'Current Company', value: candidate.dynamicFields?.currentCompany },
                         { label: 'Upload Date',     value: candidate.createdAt ? formatDate(candidate.createdAt) : null },
                         { label: 'Recruiter',       value: (candidate.createdBy as any)?.name || 'System' },
-                      ].filter(f => f.value).map((field, idx) => (
+                        { label: 'Recruiter ATS Score', value: candidate.dynamicFields?.['ATS Score'] ?? '—' },
+                        { label: 'Shortlist ATS Score', value: candidate.status === 'Shortlisted' ? (candidate.dynamicFields?.['Shortlist ATS Score'] ?? '—') : null },
+                      ].filter(({ value }) => value != null && value !== "").map((field, idx) => (
                         <div key={idx} className="bg-gray-50 rounded-lg px-3 py-2 border border-gray-100">
                           <p className="text-[9px] font-bold text-gray-400 uppercase tracking-widest mb-0.5">{field.label}</p>
                           <p className="text-xs font-semibold text-gray-700 truncate">{field.value}</p>
@@ -1600,6 +1604,12 @@ const CandidatesList = () => {
         }}
         onConfirm={confirmStatusAction}
         newStatus={pendingAction?.newStatus || ""}
+        recruiterAtsScore={candidates.find(candidate => candidate._id === pendingAction?.candidateId)?.dynamicFields?.["ATS Score"]}
+        shortlistAtsScore={
+          ["Admin", "Mentor", "Manager"].includes(user?.designation || "")
+            ? String(candidates.find(candidate => candidate._id === pendingAction?.candidateId)?.dynamicFields?.["Shortlist ATS Score"] ?? "")
+            : undefined
+        }
         isCommentOnly={pendingAction?.type === 'commentOnly'}
         candidateName={
           pendingAction?.candidateId

@@ -368,7 +368,8 @@ export const ManagerCandidates = ({ initialJobTitleFilter = "all", initialFormOp
     rejectionReason?: string,
     stageNameForHistory?: string,
     stageStatus?: string,
-    stageNotes?: string
+    stageNotes?: string,
+    atsScore?: string
   ) => {
     if (!pendingStatusChange) return;
 
@@ -377,7 +378,7 @@ export const ManagerCandidates = ({ initialJobTitleFilter = "all", initialFormOp
       const droppedByValue = pendingStatusChange.newStatus === "Dropped" ? pendingStatusChange.droppedBy : undefined;
       const rejectedByValue = (pendingStatusChange.newStatus === "Rejected" || stageStatus === "Rejected") ? rejectedBy : undefined;
 
-      await updateStatus(
+      const updated = await updateStatus(
         pendingStatusChange.candidateId,
         stageStatus === "Rejected" ? "Rejected" : pendingStatusChange.newStatus,
         user!._id,
@@ -393,8 +394,10 @@ export const ManagerCandidates = ({ initialJobTitleFilter = "all", initialFormOp
         offeredCTC,
         droppedByValue,
         rejectionReason,
-        stageNameForHistory
+        stageNameForHistory,
+        atsScore
       );
+      if (!updated) throw new Error("Failed to update status");
       toast.success(`Status updated to ${pendingStatusChange.newStatus}`);
       setStatusModalOpen(false);
       setPendingStatusChange(null);
@@ -935,6 +938,8 @@ details={<>{statusFilter === "Joined" && (
         }}
         onConfirm={confirmStatusChange}
         newStatus={pendingStatusChange?.newStatus || ""}
+        recruiterAtsScore={paginatedCandidates.find(candidate => candidate._id === pendingStatusChange?.candidateId)?.dynamicFields?.["ATS Score"]}
+        shortlistAtsScore={String(paginatedCandidates.find(candidate => candidate._id === pendingStatusChange?.candidateId)?.dynamicFields?.["Shortlist ATS Score"] ?? "")}
         candidateName={(() => {
           const c = paginatedCandidates.find((cand: any) => cand._id === pendingStatusChange?.candidateId);
           if (!c) return "";
