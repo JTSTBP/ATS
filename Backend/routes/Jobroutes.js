@@ -69,6 +69,7 @@ router.post("/", jobDescriptionUpload.single("jdFile"), async (req, res) => {
 
 const User = require("../models/Users"); // Ensure User model is imported
 const Candidate = require("../models/CandidatesByJob");
+const { candidateTabStatus } = require("../utils/candidateTabStatus");
 
 // 📋 Get all jobs with Pagination & Filtering
 router.get("/", async (req, res) => {
@@ -244,8 +245,11 @@ router.get("/", async (req, res) => {
           shortlistedCount: {
             $sum: { $cond: [{ $eq: ["$status", "Shortlisted"] }, 1, 0] }
           },
+          profileSharedCount: {
+            $sum: { $cond: [{ $eq: [candidateTabStatus, "Profile Shared"] }, 1, 0] }
+          },
           interviewedCount: {
-            $sum: { $cond: [{ $eq: ["$status", "Interviewed"] }, 1, 0] }
+            $sum: { $cond: [{ $eq: [candidateTabStatus, "Interviewed"] }, 1, 0] }
           },
           selectedCount: {
             $sum: { $cond: [{ $eq: ["$status", "Selected"] }, 1, 0] }
@@ -265,6 +269,7 @@ router.get("/", async (req, res) => {
         ...job,
         newResponses: stat ? stat.newCount : 0,
         shortlisted: stat ? stat.shortlistedCount : 0,
+        profileShared: stat ? stat.profileSharedCount : 0,
         interviewed: stat ? stat.interviewedCount : 0,
         selected: stat ? stat.selectedCount : 0,
         joined: stat ? stat.joinedCount : 0,

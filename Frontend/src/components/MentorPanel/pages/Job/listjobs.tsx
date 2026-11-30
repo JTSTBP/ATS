@@ -74,10 +74,10 @@ const JobCard: React.FC<JobCardProps> = ({
         }
     };
     return (
-        <div className="flex flex-col md:grid md:grid-cols-12 gap-4 items-start md:items-center border rounded-xl p-4 shadow-sm bg-white mb-4 transition-all hover:shadow-md">
+        <div className="requirement-detail-card flex flex-col md:grid md:grid-cols-12 gap-4 items-start md:items-center border rounded-xl p-4 shadow-sm bg-white mb-4 transition-all hover:shadow-md">
             {/* LEFT SECTION - Job Title & Client info */}
-            <div className="w-full md:col-span-5 flex items-start gap-3">
-                <input type="checkbox" className="mt-2.5 flex-shrink-0" />
+            <div className="requirement-card-heading w-full flex items-start gap-3">
+
 
                 {/* Client Logo */}
                 <div className="flex-shrink-0 mt-1">
@@ -95,6 +95,7 @@ const JobCard: React.FC<JobCardProps> = ({
                 </div>
 
                 <div className="min-w-0 flex-1">
+                    <div className="requirement-header-reference"><span className={`requirement-status ${status === "Open" ? "is-open" : ""}`}>{status || "Unknown"}</span>{id && <small title={String(id)}>Ref: {String(id).slice(-8).toUpperCase()}</small>}</div>
                     {/* Title */}
                     <h2
                         className="text-base md:text-lg font-bold text-gray-900 cursor-pointer hover:text-blue-600 transition truncate"
@@ -112,159 +113,56 @@ const JobCard: React.FC<JobCardProps> = ({
                         <p className="text-xs text-gray-500">{location}</p>
                     </div>
 
-                    {/* Tags */}
-                    <div className="flex gap-1.5 mt-2 flex-wrap">
-                        {tags.map((tag, i) => (
-                            <span
-                                key={i}
-                                className="px-2 py-0.5 text-[10px] md:text-xs rounded-full bg-purple-50 text-purple-600 border border-purple-100"
-                            >
-                                {tag}
-                            </span>
-                        ))}
-                    </div>
+                </div>
+                <div className="requirement-action-bar" role="group" aria-label="Requirement actions">
+                    <button type="button" onClick={() => onRefresh?.(id)} disabled={!onRefresh}>
+                        <RefreshCcw size={15} aria-hidden="true" /> Sync
+                    </button>
+                    <button type="button" onClick={() => onView?.(id)} disabled={!onView}>
+                        <Eye size={15} aria-hidden="true" /> View
+                    </button>
+                    <button type="button" onClick={() => onEdit?.(id)} disabled={!onEdit}>
+                        <Edit size={15} aria-hidden="true" /> Edit
+                    </button>
+                    <button type="button" onClick={() => onDelete?.(id)} disabled={!onDelete}>
+                        <Trash2 size={15} className="text-red-600" aria-hidden="true" /> Delete
+                    </button>
+                    <button
+                        type="button"
+                        disabled={!jdFile}
+                        title={jdFile ? "Download Job Description" : "No job description attached"}
+                        onClick={() => downloadFile(jdFile, jdFileName || `${title || "Job"}_JD.pdf`)}
+                    >
+                        <Download size={15} aria-hidden="true" /> Download
+                    </button>
                 </div>
             </div>
 
-            {/* MIDDLE SECTION — Stats - Grid Layout */}
-            <div className="w-full md:col-span-4 grid grid-cols-2 lg:grid-cols-3 gap-3 py-4 md:py-0 border-y md:border-none border-gray-50">
-
-                {/* Total */}
-                <div
-                    className="flex flex-col items-center justify-center p-2 rounded-xl bg-blue-50/50 hover:bg-blue-50 cursor-pointer transition border border-blue-100/50"
-                    onClick={() => handleTitleClick("all")}
-                >
-                    <span className="text-lg font-extrabold text-blue-700">{totalResponses}</span>
-                    <span className="text-[10px] font-bold text-blue-400 uppercase tracking-wide">Total</span>
-                    {newResponses > 0 && (
-                        <span className="mt-1 px-1.5 py-0.5 bg-blue-600 text-white text-[9px] font-bold rounded-full shadow-sm shadow-blue-200">
-                            {newResponses} New
-                        </span>
-                    )}
-                </div>
-
-                {/* Shortlisted */}
-                <div
-                    className="flex flex-col items-center justify-center p-2 rounded-xl bg-purple-50/50 hover:bg-purple-50 cursor-pointer transition border border-purple-100/50"
-                    onClick={() => handleTitleClick("Shortlisted")}
-                >
-                    <span className="text-lg font-extrabold text-purple-700">{shortlisted}</span>
-                    <span className="text-[10px] font-bold text-purple-400 uppercase tracking-wide">Shortlisted</span>
-                </div>
-
-                {/* Interviewed */}
-                <div
-                    className="flex flex-col items-center justify-center p-2 rounded-xl bg-amber-50/50 hover:bg-amber-50 cursor-pointer transition border border-amber-100/50"
-                    onClick={() => handleTitleClick("Interviewed")}
-                >
-                    <span className="text-lg font-extrabold text-amber-700">{interviewed}</span>
-                    <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wide">Interview</span>
-                </div>
-
-                {/* Selected */}
-                <div
-                    className="flex flex-col items-center justify-center p-2 rounded-xl bg-emerald-50/50 hover:bg-emerald-50 cursor-pointer transition border border-emerald-100/50"
-                    onClick={() => handleTitleClick("Selected")}
-                >
-                    <span className="text-lg font-extrabold text-emerald-700">{selected}</span>
-                    <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wide">Selected</span>
-                </div>
-
-                {/* Joined */}
-                <div
-                    className="flex flex-col items-center justify-center p-2 rounded-xl bg-indigo-50/50 hover:bg-indigo-50 cursor-pointer transition border border-indigo-100/50"
-                    onClick={() => handleTitleClick("Joined")}
-                >
-                    <span className="text-lg font-extrabold text-indigo-700">{joined}</span>
-                    <span className="text-[10px] font-bold text-indigo-400 uppercase tracking-wide">Joined</span>
-                </div>
-
-                {/* Status Dropdown / Positions */}
-                <div className="flex flex-col items-center justify-center p-2">
-                    <select
-                        value={status}
-                        onChange={(e) => onStatusChange?.(id as string, e.target.value)}
-                        className={`text-[10px] font-bold px-2 py-1 rounded-lg border focus:outline-none focus:ring-2 focus:ring-offset-1 transition-all cursor-pointer w-full text-center ${status === "Open"
-                            ? "bg-green-50 text-green-700 border-green-200 focus:ring-green-500"
-                            : status === "Closed"
-                                ? "bg-red-50 text-red-700 border-red-200 focus:ring-red-500"
-                                : "bg-yellow-50 text-yellow-700 border-yellow-200 focus:ring-yellow-500"
-                            }`}
-                    >
+            <div className="requirement-card-meta">
+                <div>{tags.map((tag, index) => <span key={index}>{tag}</span>)}</div>
+                <p>Posted: {postedDate} · Recruiter: {postedBy === "You" ? "me" : postedBy}</p>
+            </div>
+            <div className="requirement-metric-grid">
+                {[
+                    { label: "Total", count: totalResponses, status: "all", caption: "Profiles Ingested", color: "blue" },
+                    { label: "Shortlisted", count: shortlisted, status: "Shortlisted", caption: "Passed Screening", color: "purple" },
+                    { label: "Interview", count: interviewed, status: "Interviewed", caption: "Rounds Active", color: "amber" },
+                    { label: "Selected", count: selected, status: "Selected", caption: "Offer Extended", color: "green" },
+                    { label: "Joined", count: joined, status: "Joined", caption: "Onboarded", color: "purple" },
+                ].map(metric => (
+                    <button key={metric.status} type="button" data-color={metric.color} onClick={() => handleTitleClick(metric.status)}>
+                        <span>{metric.label}</span><strong>{metric.count}</strong><small>{metric.caption}</small>
+                        {metric.status === "all" && newResponses > 0 && <small>{newResponses} New</small>}
+                    </button>
+                ))}
+                <div className="requirement-metric-state" data-color="green">
+                    <span>State</span>
+                    <select aria-label="Requirement state" value={status} onChange={event => onStatusChange?.(id as string, event.target.value)}>
                         <option value="Open">Open</option>
                         <option value="Closed">Closed</option>
                         <option value="On Hold">Hold</option>
                     </select>
-                    {positions !== undefined && (
-                        <span className="text-[9px] font-bold text-gray-400 mt-1 uppercase tracking-wide">
-                            {positions} Pos.
-                        </span>
-                    )}
-                </div>
-            </div>
-
-
-            {/* RIGHT SECTION — Actions & Meta - Space between on mobile, vertical stack on desktop */}
-            <div className="w-full md:col-span-3 flex flex-row md:flex-col justify-between items-center md:items-end gap-3">
-                {/* Top row: action icons */}
-                <div className="flex gap-2 text-gray-500 bg-gray-50 md:bg-transparent p-1 md:p-0 rounded-lg">
-                    <button
-                        aria-label="Refresh"
-                        onClick={() => onRefresh?.(id)}
-                        className="p-1.5 rounded-lg hover:bg-white md:hover:bg-gray-100 hover:text-blue-600 transition-colors"
-                        title="Refresh"
-                    >
-                        <RefreshCcw className="w-4 h-4 md:w-5 md:h-5" />
-                    </button>
-
-                    <button
-                        aria-label="View"
-                        onClick={() => onView?.(id)}
-                        className="p-1.5 rounded-lg hover:bg-white md:hover:bg-gray-100 hover:text-blue-600 transition-colors"
-                        title="View"
-                    >
-                        <Eye className="w-4 h-4 md:w-5 md:h-5" />
-                    </button>
-
-                    <button
-                        aria-label="Edit"
-                        onClick={() => onEdit?.(id)}
-                        className="p-1.5 rounded-lg hover:bg-white md:hover:bg-gray-100 text-blue-500 transition-colors"
-                        title="Edit"
-                    >
-                        <Edit className="w-4 h-4 md:w-5 md:h-5" />
-                    </button>
-
-                    <button
-                        aria-label="Delete"
-                        onClick={() => onDelete?.(id)}
-                        className="p-1.5 rounded-lg hover:bg-white md:hover:bg-red-50 text-red-500 transition-colors"
-                        title="Delete"
-                    >
-                        <Trash2 className="w-4 h-4 md:w-5 md:h-5" />
-                    </button>
-
-                    {/* JD Download button */}
-                    {jdFile && (
-                        <button
-                            aria-label="Download JD"
-                            onClick={() => downloadFile(jdFile, jdFileName || `${title || "Job"}_JD.pdf`)}
-                            className="p-1.5 rounded-lg hover:bg-white md:hover:bg-blue-50 text-blue-600 transition-colors"
-                            title="Download Job Description"
-                        >
-                            <Download className="w-4 h-4 md:w-5 md:h-5" />
-                        </button>
-                    )}
-                </div>
-
-                {/* Posted date info */}
-                <div className="flex flex-col items-end">
-                    <p className="text-[10px] text-gray-400 font-medium">
-                        Posted {postedDate}
-                    </p>
-                    <p className="text-[10px] text-gray-500 font-semibold">
-                        by {postedBy === "You" ? "me" : postedBy}
-                    </p>
+                    <small>{status === "Open" ? "Pipeline Active" : status === "Closed" ? "Pipeline Closed" : "Pipeline On Hold"}{positions !== undefined && ` · ${positions} Pos.`}</small>
                 </div>
             </div>
         </div>

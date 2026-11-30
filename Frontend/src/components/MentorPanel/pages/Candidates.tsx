@@ -605,7 +605,7 @@ status={<><select
                           let targetInterviewStage = candidate.interviewStage;
                           let nextStageName = undefined;
 
-                          if (newStatus === "Interviewed" && !targetInterviewStage) {
+                          if (newStatus === "Interviewed" && (!targetInterviewStage || candidate.status === "Shortlisted")) {
                             const job = jobs.find(j => j._id === (candidate.jobId?._id || candidate.jobId));
                             const jobStages = job?.stages || [];
                             if (jobStages.length > 0) {
@@ -647,7 +647,7 @@ status={<><select
                           <>
                             <option value="New">New</option>
                             <option value="Shortlisted">Shortlisted</option>
-                            <option value="Interviewed">Interviewed</option>
+                            <option value="Interviewed">{candidate.status === "Shortlisted" && (candidate.jobId as any)?.stages?.[0]?.name ? `Move to ${(candidate.jobId as any).stages[0].name}` : "Interviewed"}</option>
                             <option value="Selected">Selected</option>
                             <option value="Joined">Joined</option>
                             <option value="Dropped">Dropped</option>

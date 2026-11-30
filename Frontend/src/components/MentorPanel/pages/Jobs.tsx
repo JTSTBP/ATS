@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+import "./requirements-design.css";
 import { useEffect, useState, useMemo } from "react";
 import {
   Plus,
@@ -252,6 +254,7 @@ export const JobsManager = ({
   }, [initialSearchTerm]);
 
   const limit = 10;
+  const [inspectedJobId, setInspectedJobId] = useState<string | null>(null);
   const [selectedJob, setSelectedJob] = useState<JobType | null>(null);
 
   useEffect(() => {
@@ -398,16 +401,20 @@ export const JobsManager = ({
     });
   };
 
-  /* REMOVED: OLD Client-Side filteredJobs logic */
+  const inspectedJob = paginatedJobs.find(job => job._id === inspectedJobId) || paginatedJobs[0];
+  const totalPages = pagination?.totalPages || 1;
+  const visiblePages = [...new Set([1, currentPage - 1, currentPage, currentPage + 1, totalPages])]
+    .filter(page => page >= 1 && page <= totalPages).sort((a, b) => a - b);
 
   return (
-    <div className="space-y-6">
+    <div className="requirements-page space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 sm:mb-8">
+      <div className="requirements-heading flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl sm:text-3xl font-bold text-gray-800 leading-tight">
-            Open Requirements
-          </h2>
+          <div className="requirements-title">
+            <span>Flight Deck View</span>
+            <h2 className="font-bold">Open Requirements</h2>
+          </div>
           <p className="text-sm sm:text-base text-gray-600 mt-1">Manage requirement postings and openings</p>
         </div>
         {canManageJobs && (
@@ -422,7 +429,7 @@ export const JobsManager = ({
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+      <div className="requirements-summary grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {/* Active Clients */}
         <div className="bg-white rounded-2xl shadow-sm p-5 sm:p-6 border border-gray-100 flex justify-between items-center group hover:shadow-md transition-all">
           <div>
@@ -459,7 +466,7 @@ export const JobsManager = ({
 
 
       {/* Search + Filter */}
-      <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-gray-100">
+      <div className="requirements-filters bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <div className="relative group">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5 group-focus-within:text-orange-500 transition-colors" />
@@ -518,14 +525,32 @@ export const JobsManager = ({
         </div>
       </div>
 
-      {/* Requirement Cards */}
-      <div className="space-y-4">
-        {loading ? (
-          <div className="flex items-center justify-center h-64">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-orange-600"></div>
+      <div className="requirements-workspace">
+        <section className="requirements-queue" aria-label="Requirements">
+          <div className="requirements-queue-heading">
+            <h3><span className="requirement-queue-beacon" /> Triage Queue</h3>
+            <span>Showing {paginatedJobs.length} {paginatedJobs.length === 1 ? "Item" : "Items"}</span>
           </div>
-        ) : (
-          paginatedJobs.map((job) => (
+          <div className="requirement-queue-items" key={currentPage}>
+          {loading ? <div className="requirements-empty" role="status">Loading requirements...</div> : paginatedJobs.map(job => (
+            <button type="button" key={job._id} className={`requirement-queue-card ${inspectedJob?._id === job._id ? "is-selected" : ""}`}
+              aria-pressed={inspectedJob?._id === job._id} onClick={() => setInspectedJobId(job._id)}>
+              <div className="requirement-queue-top">
+                <span className="requirement-queue-indicator" aria-hidden="true">{inspectedJob?._id === job._id ? "✓" : ""}</span>
+                <span className="requirement-avatar">{job.clientId?.companyName?.slice(0, 2).toUpperCase() || "RQ"}</span>
+                <div className="requirement-queue-title"><h4>{job.title} {inspectedJob?._id === job._id && <span className="requirement-active-inspect">Active Inspect</span>}</h4><p>{job.clientId?.companyName || "No client assigned"}</p><span>{Array.isArray(job.location) ? job.location.map((loc: any) => loc.name).join(", ") : job.location || "Location not specified"}</span></div>
+                <span className={`requirement-status ${job.status === "Open" ? "is-open" : ""}`}>{job.status || "Open"}</span>
+              </div>
+              <div className="requirement-queue-meta">
+                <span>Total: <b>{job.candidateCount || 0}</b></span><span>Interview: <b>{job.interviewed || 0}</b></span><span>Shortlisted: <b>{job.shortlisted || 0}</b></span>
+                <span className="requirement-queue-date">{job.createdAt ? formatDate(job.createdAt) : ""} {typeof job.CreatedBy === "object" && job.CreatedBy?.name ? "by " + job.CreatedBy.name : ""}</span>
+              </div>
+            </button>
+          ))}
+          </div>
+        </section>
+        {inspectedJob && !loading && <section key={inspectedJob._id} className="requirement-inspector" aria-label="Selected requirement">
+          {(() => { const job = inspectedJob; return (
             <JobCard
               key={job._id}
               id={job._id}
@@ -578,51 +603,55 @@ export const JobsManager = ({
                 });
               }}
             />
-          ))
-        )}
+          ); })()}
+          <section className="requirement-info-panel requirement-funnel">
+            <div className="requirement-funnel-heading"><h3>Hiring Pipeline Funnel Telemetry</h3><span>{inspectedJob.candidateCount ? Math.round(((inspectedJob.joined || 0) / inspectedJob.candidateCount) * 100) : 0}% Conversion Rate</span></div>
+            <div className="requirement-funnel-track" aria-label="Joined candidates as a share of total responses"><span style={{ width: `${inspectedJob.candidateCount ? Math.min(100, ((inspectedJob.joined || 0) / inspectedJob.candidateCount) * 100) : 0}%` }} /></div>
+            <div className="requirement-funnel-stages">
+              {[
+                { label: "Sourced", status: "all", count: inspectedJob.candidateCount },
+                { label: "Shortlisted", status: "Shortlisted", count: inspectedJob.shortlisted },
+                { label: "Profile Shared", status: "Profile Shared", count: inspectedJob.profileShared },
+                { label: "Interviewed", status: "Interviewed", count: inspectedJob.interviewed },
+                { label: "Closed", status: "Joined", count: inspectedJob.joined },
+              ].map(({ label, status, count }) => (
+                <Link key={status} title={status === "all" ? "View all candidates" : "View " + status + " candidates"} to={`${inspectedJob._id}/candidates`} state={{ status }}>
+                  <strong>{count ?? 0}</strong>
+                  <span>{label}</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+          <div className="requirement-specifications">
+            <section className="requirement-info-panel"><h3>Recruiter Assignment &amp; Routing</h3>
+              <dl><div><dt>Created By</dt><dd>{typeof inspectedJob.CreatedBy === "object" ? inspectedJob.CreatedBy?.name : "You"}</dd></div>
+              <div><dt>Primary Recruiter</dt><dd>{(inspectedJob as any).leadRecruiter?.name || "Not assigned"}</dd></div>
+              <div><dt>Co-Assigned</dt><dd>{((inspectedJob as any).assignedRecruiters || []).map((rec: any) => rec.name).filter(Boolean).join(", ") || "Not assigned"}</dd></div></dl>
+            </section>
+            <section className="requirement-info-panel"><h3>Position Specifications</h3>
+              <dl><div><dt>Location Headquarters</dt><dd>{Array.isArray(inspectedJob.location) ? inspectedJob.location.map((loc: any) => loc.name).join(", ") : inspectedJob.location || "Not specified"}</dd></div>
+              <div><dt>Target Positions</dt><dd>{Math.max(0, (inspectedJob.noOfPositions || 0) - (inspectedJob.joined || 0))} of {inspectedJob.noOfPositions || 0}</dd></div>
+              <div><dt>Posting status</dt><dd>{inspectedJob.status}</dd></div></dl>
+            </section>
+          </div>
+        </section>}
       </div>
 
-      {/* Pagination Controls */}
-      <div className="p-4 sm:p-6 flex flex-col sm:flex-row items-center justify-between bg-white rounded-2xl shadow-sm border border-gray-100 gap-4">
-        <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-          Showing <span className="text-gray-700 font-extrabold">{((currentPage - 1) * limit) + 1}</span> to <span className="text-gray-700 font-extrabold">{Math.min(currentPage * limit, pagination?.totalJobs || 0)}</span> of <span className="text-gray-700 font-extrabold">{pagination?.totalJobs || 0}</span> requirements
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-            disabled={currentPage === 1}
-            className={`flex items-center px-4 py-2 rounded-xl text-xs font-bold transition-all border
-              ${currentPage === 1
-                ? "bg-gray-100 text-gray-300 border-gray-100 cursor-not-allowed"
-                : "bg-white text-gray-600 border-gray-200 hover:border-orange-300 hover:text-orange-600 shadow-sm"
-              }
-            `}
-          >
-            Prev
-          </button>
-          <div className="flex items-center gap-1">
-            <span className="px-3 py-1.5 bg-orange-50 text-orange-600 rounded-lg text-xs font-bold border border-orange-100">
-              {currentPage}
+      <nav className="requirements-pagination" aria-label="Requirements pagination">
+        <p>
+          Showing <strong>{pagination?.totalJobs ? (currentPage - 1) * limit + 1 : 0}</strong> to <strong>{Math.min(currentPage * limit, pagination?.totalJobs || 0)}</strong> of <strong>{pagination?.totalJobs || 0}</strong> requirements <span>({currentPage} of {totalPages})</span>
+        </p>
+        <div>
+          <button type="button" onClick={() => setCurrentPage(currentPage - 1)} disabled={currentPage <= 1}>Prev</button>
+          {visiblePages.map((page, index) => (
+            <span className="requirements-page-choice" key={page}>
+              {index > 0 && page - visiblePages[index - 1] > 1 && <span aria-hidden="true">…</span>}
+              <button type="button" aria-label={`Page ${page}`} aria-current={page === currentPage ? "page" : undefined} onClick={() => setCurrentPage(page)}>{page}</button>
             </span>
-            <span className="text-gray-400 text-[10px] font-bold uppercase px-1">of</span>
-            <span className="px-3 py-1.5 bg-gray-50 text-gray-500 rounded-lg text-xs font-bold border border-gray-100">
-              {pagination?.totalPages || 1}
-            </span>
-          </div>
-          <button
-            onClick={() => setCurrentPage(p => Math.min(pagination?.totalPages || 1, p + 1))}
-            disabled={currentPage === (pagination?.totalPages || 1)}
-            className={`flex items-center px-4 py-2 rounded-xl text-xs font-bold transition-all border
-              ${currentPage === (pagination?.totalPages || 1)
-                ? "bg-gray-100 text-gray-300 border-gray-100 cursor-not-allowed"
-                : "bg-white text-gray-600 border-gray-200 hover:border-orange-300 hover:text-orange-600 shadow-sm"
-              }
-            `}
-          >
-            Next
-          </button>
+          ))}
+          <button type="button" onClick={() => setCurrentPage(currentPage + 1)} disabled={currentPage >= totalPages}>Next</button>
         </div>
-      </div>
+      </nav>
 
       {/* No Results */}
       {paginatedJobs.length === 0 && (

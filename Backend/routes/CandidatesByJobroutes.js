@@ -30,6 +30,8 @@ const getDateRangeMatch = (startDate, endDate, field = "createdAt") => {
   return { [field]: range };
 };
 
+const { candidateTabStatus, buildCandidateTabMatch } = require("../utils/candidateTabStatus");
+
 const buildClientFilter = (client) => {
   if (!client || client === "all") return {};
   if (mongoose.Types.ObjectId.isValid(client)) {
@@ -245,9 +247,7 @@ router.get("/", async (req, res) => {
     const matchStage = {};
 
     // Apply status inside pagination facets so sibling status totals remain visible.
-    const statusMatch = status && status !== "all"
-      ? [{ $match: { status: new RegExp(`^${status}$`, "i") } }]
-      : [];
+    const statusMatch = buildCandidateTabMatch(status);
 
     // Filter by Interview Stage
     if (stage && stage !== "all") {
@@ -410,7 +410,7 @@ router.get("/", async (req, res) => {
               }
             ],
             totalCount: [...statusMatch, { $count: "count" }],
-            statusCounts: [{ $group: { _id: "$status", count: { $sum: 1 } } }]
+            statusCounts: [{ $group: { _id: candidateTabStatus, count: { $sum: 1 } } }]
           }
         }
       ]);
@@ -702,9 +702,6 @@ router.get("/role-based-candidates", async (req, res) => {
     }
 
     // B. Filters (Status, Stage, Search)
-    if (status && status !== "all") {
-      matchStage.status = new RegExp(`^${status}$`, "i");
-    }
     if (stage && stage !== "all" && stage !== "All Stages") {
       matchStage.interviewStage = stage;
     }
@@ -745,8 +742,7 @@ router.get("/role-based-candidates", async (req, res) => {
 
     const createdAtDateMatch = getDateRangeMatch(startDate, endDate);
 
-    const statusMatch = matchStage.status ? [{ $match: { status: matchStage.status } }] : [];
-    delete matchStage.status;
+    const statusMatch = buildCandidateTabMatch(status);
 
     // Aggregation Pipeline
     const pipeline = [
@@ -888,7 +884,7 @@ router.get("/role-based-candidates", async (req, res) => {
             }
           ],
           totalCount: [...statusMatch, { $count: "count" }],
-          statusCounts: [{ $group: { _id: "$status", count: { $sum: 1 } } }]
+          statusCounts: [{ $group: { _id: candidateTabStatus, count: { $sum: 1 } } }]
         }
       }
     ];

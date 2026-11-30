@@ -483,7 +483,9 @@ export const ManagerCandidates = ({ initialJobTitleFilter = "all", initialFormOp
   const stageNames = new Set(matchingJobs.flatMap(job => (job.stages || []).map(stage => stage.name)));
   const stageOptions = [
     { value: "all", label: "All Stages" },
-    ...Array.from(stageNames, name => ({ value: name, label: name }))
+    ...Array.from(stageNames)
+      .filter(name => statusFilter !== "Interviewed" || !/^\s*(?:profiles? shared|shared profiles|profile sharing)\s*$/i.test(name))
+      .map(name => ({ value: name, label: name }))
   ];
 
   const reporterOptions = useMemo(() => {
@@ -713,7 +715,7 @@ export const ManagerCandidates = ({ initialJobTitleFilter = "all", initialFormOp
         </div>
       </div>
 
-      <CandidateStatusTabs value={statusFilter} onChange={status => { setStatusFilter(status); setCurrentPage(1); }} counts={statusCounts}  />
+      <CandidateStatusTabs value={statusFilter} onChange={status => { setStatusFilter(status); if (status === "Profile Shared" || status === "Interviewed") setFilterStage("all"); setCurrentPage(1); }} counts={statusCounts}  />
 
       <div className="candidate-list-shell relative">
         {loading && (
@@ -757,15 +759,20 @@ status={<><div className="flex flex-col gap-2">
                                 rejectedByVal = candidate.status === "Interviewed" ? "Client" : "Manager";
                               }
 
+                              const firstStage = newStatus === "Interviewed" && candidate.status !== "Interviewed"
+                                ? (candidate.jobId as any)?.stages?.[0]?.name
+                                : undefined;
                               handleStatusChange(
                                 candidate._id,
                                 newStatus,
-                                candidate.interviewStage,
+                                firstStage || candidate.interviewStage,
                                 candidate.joiningDate,
                                 candidate.selectionDate,
                                 candidate.expectedJoiningDate,
                                 rejectedByVal,
-                                droppedByVal
+                                droppedByVal,
+                                undefined,
+                                firstStage
                               );
                             }}
                             className="px-3 py-1.5 border border-slate-200 rounded-lg bg-white text-xs font-bold focus:ring-2 focus:ring-orange-500/20"
@@ -788,7 +795,7 @@ status={<><div className="flex flex-col gap-2">
                               <>
                                 <option value="New">New</option>
                                 <option value="Shortlisted">Shortlisted</option>
-                                <option value="Interviewed">Interviewed</option>
+                                <option value="Interviewed">{candidate.status === "Shortlisted" && (candidate.jobId as any)?.stages?.[0]?.name ? `Move to ${(candidate.jobId as any).stages[0].name}` : "Interviewed"}</option>
                                 <option value="Selected">Selected</option>
                                 <option value="Joined">Joined</option>
                                 <option value="Dropped">Dropped</option>

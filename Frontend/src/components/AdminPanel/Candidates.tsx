@@ -620,6 +620,7 @@ export const AdminCandidates = ({ initialJobTitleFilter = "all", initialFormOpen
                         "all",
                         "New",
                         "Shortlisted",
+                        "Profile Shared",
                         "Interviewed",
                         "Selected",
                         "Joined",
@@ -764,6 +765,7 @@ export const AdminCandidates = ({ initialJobTitleFilter = "all", initialFormOpen
                                                     // Auto-select first interview stage for New -> Interviewed
                                                     if (newStatus === "Interviewed" && currentStatus !== "Interviewed" && candidate.jobId?.stages?.length > 0) {
                                                         interviewStageVal = candidate.jobId.stages[0].name;
+                                                        nextStageNameVal = interviewStageVal;
                                                     }
 
                                                     handleStatusChange(
@@ -775,7 +777,7 @@ export const AdminCandidates = ({ initialJobTitleFilter = "all", initialFormOpen
                                                         candidate.expectedJoiningDate,
                                                         droppedByVal,
                                                         stageNameForHistoryVal,
-                                                        undefined,
+                                                        nextStageNameVal,
                                                         rejectedByVal
                                                     );
                                                 }}
@@ -834,7 +836,7 @@ export const AdminCandidates = ({ initialJobTitleFilter = "all", initialFormOpen
                                                             <>
                                                                 <option value="New">New</option>
                                                                 <option value="Shortlisted">Shortlisted</option>
-                                                                <option value="Interviewed">Interviewed</option>
+                                                                <option value="Interviewed">{candidate.status === "Shortlisted" && (candidate.jobId as any)?.stages?.[0]?.name ? `Move to ${(candidate.jobId as any).stages[0].name}` : "Interviewed"}</option>
                                                                 <option value="Selected">Selected</option>
                                                                 <option value="Joined">Joined</option>
                                                                 <option value="Rejected">Rejected</option>

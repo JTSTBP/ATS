@@ -36,6 +36,7 @@ export type Job = {
   candidateCount?: number;
   newResponses?: number;
   shortlisted?: number;
+  profileShared?: number;
   interviewed?: number;
   selected?: number;
   joined?: number;

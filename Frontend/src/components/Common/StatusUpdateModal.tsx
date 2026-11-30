@@ -132,7 +132,7 @@ export const StatusUpdateModal: React.FC<StatusUpdateModalProps> = ({
                         {!isCommentOnly && !isInterviewUpdate && (
                             <p className="text-gray-600 mb-4">
                                 Changing status {candidateName ? `for ${candidateName}` : ""} to{" "}
-                                <span className="font-bold text-orange-600">{newStatus}</span>.
+                                <span className="font-bold text-orange-600">{newStatus === "Interviewed" && nextStageName ? nextStageName : newStatus}</span>.
                             </p>
                         )}
                         {!isCommentOnly && isInterviewUpdate && (

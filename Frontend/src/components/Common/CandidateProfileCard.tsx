@@ -71,6 +71,6 @@ export default function CandidateProfileCard({ candidate, resume, status, action
 
 export function CandidateStatusTabs({ value, onChange, counts, allValue = 'all' }: { value: string; onChange: (status: string) => void; counts?: Record<string, number> | null; allValue?: string }) {
   return <div className="candidate-status-panel bg-white"><div className="candidate-status-tabs">
-    {[allValue, 'New', 'Shortlisted', 'Interviewed', 'Selected', 'Joined', 'Rejected', 'Dropped', 'Hold', 'Not responding'].map(status => <button key={status} aria-pressed={value === status} onClick={() => onChange(status)}>{status === allValue ? 'All' : status === 'Not responding' ? 'Not Responding' : status}{counts && (status === allValue || counts[status] > 0) && <span className="candidate-status-count">{(counts[status === allValue ? 'all' : status] || 0).toLocaleString('en-US')}</span>}</button>)}
+    {[allValue, 'New', 'Shortlisted', 'Profile Shared', 'Interviewed', 'Selected', 'Joined', 'Rejected', 'Dropped', 'Hold', 'Not responding'].map(status => <button key={status} aria-pressed={value === status} onClick={() => onChange(status)}>{status === allValue ? 'All' : status === 'Not responding' ? 'Not Responding' : status}{counts && (status === allValue || counts[status] > 0) && <span className="candidate-status-count">{(counts[status === allValue ? 'all' : status] || 0).toLocaleString('en-US')}</span>}</button>)}
   </div></div>;
 }

@@ -1,3 +1,5 @@
+import { createPortal } from "react-dom";
+import "./requirements-design.css";
 import { useState, useEffect } from "react";
 import { X, ArrowRight, ArrowLeft, CheckCircle, UploadCloud, FileText, Download, Trash2, Eye } from "lucide-react";
 import { v4 as uuidv4 } from "uuid";
@@ -133,7 +135,7 @@ export const JobForm = ({ job, onClose }: JobFormProps) => {
     education: [] as string[],
     requirements: "",
 
-    stages: [{ name: "", responsible: "Recruiter", mandatory: true }],
+    stages: [{ name: "Profile Shared", responsible: "Recruiter", mandatory: true }],
     screeningQuestions: [] as string[],
     teamMembers: [] as string[],
     assignedRecruiters: [] as any[],
@@ -429,7 +431,7 @@ export const JobForm = ({ job, onClose }: JobFormProps) => {
       return id && (user?.designation !== "Mentor" || allowed.has(id));
     });
     const lead = getUserReferenceId(ownAssignment?.leadRecruiter || job.leadRecruiter);
-    setFormData({ ...job, communicationTemplates: (job.communicationTemplates || []), assignedRecruiters: selected, assignedMentors: (job.assignedMentors || []).filter(reference => Boolean(getUserReferenceId(reference))), leadRecruiter: user?.designation === "Mentor" && !selected.some(reference => getUserReferenceId(reference) === lead) ? "" : lead });
+    setFormData({ ...job, clientId: getUserReferenceId(job.clientId), communicationTemplates: (job.communicationTemplates || []), assignedRecruiters: selected, assignedMentors: (job.assignedMentors || []).filter(reference => Boolean(getUserReferenceId(reference))), leadRecruiter: user?.designation === "Mentor" && !selected.some(reference => getUserReferenceId(reference) === lead) ? "" : lead });
   }, [job, user?._id, users]);
 
 
@@ -518,18 +520,50 @@ export const JobForm = ({ job, onClose }: JobFormProps) => {
       setLoading(false);
     }
   };
-  const progress = ((step - 1) / (totalSteps - 1)) * 100;
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    document.body.style.overflow = "hidden";
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", closeOnEscape);
+      previousFocus?.focus();
+    };
+  }, [onClose]);
 
-  return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto transition-all">
+  const progress = (step / totalSteps) * 100;
+  const wizardSteps = [
+    ["Basic Info", "Role, industry & location"], ["Salary", "Compensation & experience"],
+    ["Skills & JD", "Skills & email sequences"], ["Recruiters", "Team assignments"],
+    ["Stages", "Hiring pipeline"], ["Form Fields", "CV submission data"],
+    ["Screening", "Applicant questions"], ["Review", "Final review & publish"]
+  ];
+
+  return createPortal(
+    <div className="requirement-wizard-overlay fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+      <div className="requirement-wizard" role="dialog" aria-modal="true" aria-label={job ? "Edit Requirement" : "Post New Requirement"}>
+        <aside className="requirement-wizard-sidebar">
+          <div className="requirement-wizard-intro"><span className="requirement-eyebrow">Requirement setup</span><h2>{job ? "Edit Requirement" : "Post New Requirement"}</h2><p>Step {step} of {totalSteps}: {wizardSteps[step - 1][0]}</p><progress value={step} max={totalSteps} aria-label="Requirement setup progress" /></div>
+          <nav aria-label="Requirement setup steps">{wizardSteps.map(([title, description], index) => (
+            <button type="button" key={title} aria-current={step === index + 1 ? "step" : undefined} onClick={() => setStep(index + 1)}>
+              <span className="requirement-step-number">{index + 1}</span><span><strong>{title}</strong><small>{description}</small></span>
+            </button>
+          ))}</nav>
+          <div className="requirement-wizard-summary"><span className="requirement-eyebrow">Requirement</span><strong>{formData.title || "Untitled requirement"}</strong><small>{clients.find(client => client._id === formData.clientId)?.companyName || "Select a client account"}</small></div>
+        </aside>
+        <div className="requirement-wizard-main">
         {/* Header */}
-        <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex justify-between items-center z-2">
+        <div className="requirement-wizard-header sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex justify-between items-center">
           <h3 className="text-xl font-semibold text-gray-800">
-            {job ? "Edit Requirement" : "Post New Requirement"}
+            <span>Setup Wizard / </span>{wizardSteps[step - 1][0]}
           </h3>
           <button
             onClick={onClose}
+            aria-label="Close requirement form"
             className="p-2 hover:bg-gray-100 rounded-lg transition"
           >
             <X className="w-5 h-5 text-gray-600" />
@@ -537,14 +571,14 @@ export const JobForm = ({ job, onClose }: JobFormProps) => {
         </div>
 
         {/* Progress Bar */}
-        <div className="w-full bg-gray-200 h-2">
+        <div className="requirement-wizard-progress w-full bg-gray-200 h-2">
           <div
             className="bg-green-500 h-2 rounded-full transition-all duration-300"
             style={{ width: `${progress}%` }}
           ></div>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="requirement-wizard-form p-6 space-y-4">
           {error && (
             <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
               {error}
@@ -1790,7 +1824,7 @@ export const JobForm = ({ job, onClose }: JobFormProps) => {
           )}
 
           {/* Navigation Buttons */}
-          <div className="flex justify-between items-center pt-4">
+          <div className="requirement-wizard-footer flex justify-between items-center pt-4">
             {step > 1 ? (
               <button
                 type="button"
@@ -1834,6 +1868,7 @@ export const JobForm = ({ job, onClose }: JobFormProps) => {
             )}
           </div>
         </form>
+        </div>
       </div >
 
       {/* Client Form Modal */}
@@ -1850,5 +1885,5 @@ export const JobForm = ({ job, onClose }: JobFormProps) => {
         )
       }
     </div >
-  );
+  , document.body);
 };

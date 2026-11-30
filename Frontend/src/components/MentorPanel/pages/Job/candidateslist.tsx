@@ -21,6 +21,7 @@ import {
 import { getImageUrl, getFilePreviewUrl, isWordDocument } from "../../../../utils/imageUtils";
 import { useEffect, useState } from "react";
 import { useAuth } from "../../../../context/AuthProvider";
+import { useJobContext, type Job } from "../../../../context/DataProvider";
 import { useCandidateContext } from "../../../../context/CandidatesProvider";
 import { useUserContext } from "../../../../context/UserProvider";
 import { useParams, useLocation, useNavigate } from "react-router-dom";
@@ -132,8 +133,30 @@ const SearchableSelect = ({
   );
 };
 
+const isProfileSharedStage = (stage?: string) => /^\s*(?:profiles? shared|shared profiles|profile sharing)\s*$/i.test(stage ?? "");
+
+function candidateTab(candidate: { status?: string; interviewStage?: string }) {
+  const status = candidate.status?.toLowerCase();
+  return status === "interviewed" && isProfileSharedStage(candidate.interviewStage)
+    ? "profile shared"
+    : status;
+}
+
 const CandidatesList = () => {
   const { id } = useParams();
+  const { fetchJobById } = useJobContext();
+  const [requirement, setRequirement] = useState<Job | null>(null);
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    void fetchJobById(id).then(job => {
+      if (active) setRequirement(job);
+    });
+    return () => { active = false; };
+  }, [id, fetchJobById]);
+
+  const currentRequirement = requirement?._id === id ? requirement : null;
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -238,11 +261,7 @@ const CandidatesList = () => {
 
     // Status filter
     if (statusFilter !== "all") {
-      filtered = filtered.filter((c) => {
-        const s = c.status?.toLowerCase();
-        const f = statusFilter.toLowerCase();
-        return s === f;
-      });
+      filtered = filtered.filter(candidate => candidateTab(candidate) === statusFilter.toLowerCase());
     }
 
     // Interview Stage Filter
@@ -506,6 +525,8 @@ const CandidatesList = () => {
       ? (candidates[0].jobId as any).stages
       : [];
 
+  const interviewStages = jobStages.filter((stage: { name?: string }) => !isProfileSharedStage(stage.name));
+
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Custom Stage Selection Modal Overlay Removed in favor of StatusUpdateModal */}
@@ -679,6 +700,14 @@ const CandidatesList = () => {
               </div>
             </div>
           </div>
+          {currentRequirement && (
+            <div className="mt-3 min-w-0">
+              {currentRequirement.clientId?.companyName && (
+                <p className="break-words text-sm font-medium text-slate-600">{currentRequirement.clientId.companyName}</p>
+              )}
+              <h1 className="break-words text-lg font-semibold text-slate-900 sm:text-xl">{currentRequirement.title}</h1>
+            </div>
+          )}
         </div>
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
@@ -687,6 +716,7 @@ const CandidatesList = () => {
               { id: 'all', label: 'All responses' },
               { id: 'New', label: 'New' },
               { id: 'Shortlisted', label: 'Shortlisted' },
+              { id: 'Profile Shared', label: 'Profile Shared' },
               { id: 'Interviewed', label: 'Interviewed' },
               { id: 'Selected', label: 'Selected' },
               { id: 'Joined', label: 'Joined' },
@@ -713,7 +743,7 @@ const CandidatesList = () => {
                     const cid = (c.jobId as any)?._id || c.jobId;
                     if (cid !== id) return false;
                     if (tab.id === 'all') return true;
-                    return c.status === tab.id;
+                    return candidateTab(c) === tab.id.toLowerCase();
                   }).length}
                 </span>
               </button>
@@ -723,7 +753,7 @@ const CandidatesList = () => {
       </div>
 
       {/* INTERVIEW STAGE SUB-FILTERS */}
-      {statusFilter === "Interviewed" && jobStages.length > 0 && (
+      {statusFilter === "Interviewed" && interviewStages.length > 0 && (
         <div className="bg-gray-50 border-b">
           <div className="max-w-7xl mx-auto px-6 py-3 flex items-center gap-3 overflow-x-auto">
             <button
@@ -735,7 +765,7 @@ const CandidatesList = () => {
             >
               All Stages
             </button>
-            {jobStages.map((stage: any) => (
+            {interviewStages.map((stage: any) => (
               <button
                 key={stage._id}
                 onClick={() => setInterviewStageFilter(stage.name)}
@@ -1164,7 +1194,7 @@ const CandidatesList = () => {
                           let targetInterviewStage = candidate.interviewStage;
                           let nextStageName = undefined;
 
-                          if (newStatus === "Interviewed" && !targetInterviewStage) {
+                          if (newStatus === "Interviewed" && (!targetInterviewStage || candidate.status === "Shortlisted")) {
                             const jobStages = (candidate.jobId as any)?.stages || [];
                             if (jobStages.length > 0) {
                               targetInterviewStage = jobStages[0].name;
@@ -1229,7 +1259,7 @@ const CandidatesList = () => {
                           <>
                             <option value="New">New</option>
                             <option value="Shortlisted">Shortlist</option>
-                            <option value="Interviewed">Interview</option>
+                            <option value="Interviewed">{candidate.status === "Shortlisted" && (candidate.jobId as any)?.stages?.[0]?.name ? `Move to ${(candidate.jobId as any).stages[0].name}` : "Interview"}</option>
                             <option value="Selected">Selected</option>
                             <option value="Joined">Joined</option>
                             <option value="Rejected">Rejected</option>
