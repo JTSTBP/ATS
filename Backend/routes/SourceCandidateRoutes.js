@@ -1,4 +1,6 @@
 const express = require("express");
+const multer = require("multer");
+const { parseResumeAttachment } = require("../utils/recruiterResumeAutofill");
 const router = express.Router();
 const fs = require("fs");
 const path = require("path");
@@ -9,6 +11,29 @@ const SourcedCandidate = require("../models/SourcedCandidate");
 const Job = require("../models/Jobs");
 const { extractTextFromBuffer, parseResumeText } = require("../utils/resumeParser");
 const { getSignedUrl } = require("../config/s3Config");
+
+const resumePreview = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 0, parts: 2 },
+}).single("resume");
+
+router.post("/autofill", protect, (req, res) => {
+  resumePreview(req, res, async (uploadError) => {
+    if (uploadError || !req.file) {
+      return res.status(400).json({ success: false, message: "Attach one PDF or Word resume up to 5 MB." });
+    }
+    const extension = path.extname(req.file.originalname).toLowerCase();
+    if (![".pdf", ".doc", ".docx"].includes(extension)) {
+      return res.status(400).json({ success: false, message: "Use a PDF, DOC, or DOCX file." });
+    }
+    try {
+      const fields = await parseResumeAttachment(req.file.buffer, extension);
+      return res.json({ success: true, fields });
+    } catch {
+      return res.status(422).json({ success: false, message: "This resume could not be read. You can enter the details manually." });
+    }
+  });
+});
 
 /**
  * @route   POST /api/source-candidates/upload

@@ -1,5 +1,6 @@
+import "./partners-design.css";
 import { useState, useEffect } from 'react';
-import { Building2, Search, Plus, X, Globe, Linkedin, Mail, Phone, Calendar, Eye, Pencil, Trash2 } from 'lucide-react';
+import { Building2, Search, Plus, X, Globe, Linkedin, Mail, Phone, Calendar, Eye, Pencil, Trash2, Columns2, LayoutGrid, Users } from 'lucide-react';
 import axios from 'axios';
 
 // import { toast } from 'react-toastify'; // Not used in this component directly anymore if deleteClient handles toast
@@ -13,6 +14,7 @@ const ClientDetailsModal = ({ client, onClose, user, onUpdate }: { client: Clien
 
     const isAdminOrMentor = user?.isAdmin || user?.designation === 'Admin' || user?.designation === 'Manager' || user?.designation === 'Mentor';
     const [invoices, setInvoices] = useState<any[]>([]);
+    const [profileTab, setProfileTab] = useState("overview");
     const [loadingInvoices, setLoadingInvoices] = useState(false);
 
     useEffect(() => {
@@ -33,8 +35,8 @@ const ClientDetailsModal = ({ client, onClose, user, onUpdate }: { client: Clien
     }, [client?._id]);
 
     return (
-        <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-md z-[100] flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-4xl max-h-[90vh] rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col border border-white/20 animate-in zoom-in-95 duration-200">
+        <div className="partner-overlay fixed inset-0 bg-slate-900/80 backdrop-blur-md z-[100] flex items-center justify-center p-4">
+            <div role="dialog" aria-modal="true" aria-label={client.companyName} className="partner-profile bg-white w-full max-w-4xl max-h-[90vh] rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col border border-white/20 animate-in zoom-in-95 duration-200">
                 {/* Modal Header */}
                 <div className="flex items-center justify-between p-4 sm:p-8 border-b bg-gradient-to-r from-slate-50/50 to-blue-50/50">
                     <div className="flex items-center gap-4 sm:gap-6">
@@ -63,18 +65,72 @@ const ClientDetailsModal = ({ client, onClose, user, onUpdate }: { client: Clien
                     </div>
                     <button
                         onClick={onClose}
+                        aria-label="Close partner profile"
                         className="p-2 hover:bg-white rounded-2xl transition-all group shadow-sm sm:shadow-none border border-transparent hover:border-slate-100"
                     >
                         <X size={24} className="text-slate-400 group-hover:text-slate-600" />
                     </button>
                 </div>
 
-                {/* Modal Body */}
-                <div className="flex-1 overflow-y-auto p-4 sm:p-10 custom-scrollbar">
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 sm:gap-12">
-                        {/* Left Column: Main Info */}
-                        <div className="lg:col-span-2 space-y-10">
+                <div className="partner-profile-summary">
+                            {isAdminOrMentor && (
+                                <section>
+                                    <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+                                        <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                        Commercials
+                                    </h3>
+                                    <div className="bg-emerald-50/30 rounded-3xl p-6 border border-emerald-100/50 space-y-4">
+                                        <div>
+                                            <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-1.5">Payout model</p>
+                                            <p className="text-sm font-black text-slate-800">{client.payoutOption}</p>
+                                        </div>
+                                        {(client.payoutOption === 'Agreement Percentage' || client.payoutOption === 'Both') && client.agreementPercentage && (
+                                            <div>
+                                                <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-1.5">Agreement</p>
+                                                <p className="text-sm font-black text-slate-800">{client.agreementPercentage}% Commission</p>
+                                            </div>
+                                        )}
+                                        {(client.payoutOption === 'Flat Pay' || client.payoutOption === 'Both') && client.flatPayAmount && (
+                                            <div>
+                                                <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-1.5">Flat Fee</p>
+                                                <p className="text-sm font-black text-slate-800 font-mono">₹{Number(client.flatPayAmount).toLocaleString()}</p>
+                                            </div>
+                                        )}
+                                    </div>
+                                </section>
+                            )}
+
                             <section>
+                                <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+                                    <div className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                    Lead Ownership
+                                </h3>
+                                <div className="bg-slate-50 rounded-3xl p-6 border border-slate-100 flex items-center gap-4">
+                                    <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center border border-slate-100 shadow-sm font-black text-slate-400">
+                                        {client.bdExecutive?.charAt(0) || 'S'}
+                                    </div>
+                                    <div>
+                                        <p className="text-xs font-black text-slate-900 tracking-tight">{client.bdExecutive || 'System Assigned'}</p>
+                                        <p className="text-[10px] font-black text-amber-600 uppercase tracking-widest mt-0.5">BD Executive</p>
+                                    </div>
+                                </div>
+                            </section>
+
+                        </div>
+                <div className="partner-profile-tabs" role="group" aria-label="Partner profile sections">
+                    {[["overview", "Overview & Profile"], ["contacts", "Contacts & Sites"], ["billing", "Billing & Invoices"]].map(([key, label]) => (
+                        <button type="button" key={key} aria-pressed={profileTab === key} onClick={() => setProfileTab(key)}>
+                            {label}{key === "contacts" && <span>{client.pocs?.length || 0}</span>}{key === "billing" && <span>{invoices.length}</span>}
+                        </button>
+                    ))}
+                </div>
+
+                {/* Modal Body */}
+                <div className="partner-profile-body flex-1 overflow-y-auto p-4 sm:p-10 custom-scrollbar" data-section={profileTab}>
+                    <div className="partner-profile-sections">
+                        {/* Left Column: Main Info */}
+                        <div className="partner-profile-primary">
+                            <section className="partner-content-overview">
                                 <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
                                     <div className="w-1.5 h-1.5 rounded-full bg-blue-500" />
                                     Company Profile
@@ -108,7 +164,7 @@ const ClientDetailsModal = ({ client, onClose, user, onUpdate }: { client: Clien
                                 </div>
                             </section>
 
-                            <section>
+                            <section className="partner-content-contacts">
                                 <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
                                     <div className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
                                     Points of Contact ({client.pocs?.length || 0})
@@ -136,7 +192,7 @@ const ClientDetailsModal = ({ client, onClose, user, onUpdate }: { client: Clien
                             </section>
 
                             {/* Invoices History List */}
-                            <section>
+                            <section className="partner-content-invoices">
                                 <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
                                     <div className="w-1.5 h-1.5 rounded-full bg-blue-600" />
                                     Invoices history ({invoices.length})
@@ -199,54 +255,12 @@ const ClientDetailsModal = ({ client, onClose, user, onUpdate }: { client: Clien
                         </div>
 
                         {/* Right Column: Meta & Logistics */}
-                        <div className="space-y-10">
-                            {isAdminOrMentor && (
-                                <section>
-                                    <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
-                                        <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                        Commercials
-                                    </h3>
-                                    <div className="bg-emerald-50/30 rounded-3xl p-6 border border-emerald-100/50 space-y-4">
-                                        <div>
-                                            <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-1.5">Payout model</p>
-                                            <p className="text-sm font-black text-slate-800">{client.payoutOption}</p>
-                                        </div>
-                                        {(client.payoutOption === 'Agreement Percentage' || client.payoutOption === 'Both') && client.agreementPercentage && (
-                                            <div>
-                                                <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-1.5">Agreement</p>
-                                                <p className="text-sm font-black text-slate-800">{client.agreementPercentage}% Commission</p>
-                                            </div>
-                                        )}
-                                        {(client.payoutOption === 'Flat Pay' || client.payoutOption === 'Both') && client.flatPayAmount && (
-                                            <div>
-                                                <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-1.5">Flat Fee</p>
-                                                <p className="text-sm font-black text-slate-800 font-mono">₹{Number(client.flatPayAmount).toLocaleString()}</p>
-                                            </div>
-                                        )}
-                                    </div>
-                                </section>
-                            )}
-
-                            <section>
-                                <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
-                                    <div className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                                    Lead Ownership
-                                </h3>
-                                <div className="bg-slate-50 rounded-3xl p-6 border border-slate-100 flex items-center gap-4">
-                                    <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center border border-slate-100 shadow-sm font-black text-slate-400">
-                                        {client.bdExecutive?.charAt(0) || 'S'}
-                                    </div>
-                                    <div>
-                                        <p className="text-xs font-black text-slate-900 tracking-tight">{client.bdExecutive || 'System Assigned'}</p>
-                                        <p className="text-[10px] font-black text-amber-600 uppercase tracking-widest mt-0.5">BD Executive</p>
-                                    </div>
-                                </div>
-                            </section>
-
+                        <div className="partner-profile-billing">
                             {user?.designation !== 'Mentor' && (
                                 <section className="space-y-6">
                                     {/* Primary Billing Details */}
-                                    {(client.address || client.state || client.gstNumber) && (
+
+                            {(client.address || client.state || client.gstNumber) && (
                                         <div className="bg-slate-50 rounded-3xl p-6 border border-slate-100 space-y-4">
                                             <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-widest border-b border-slate-200/50 pb-2">Primary Billing Location</h4>
                                             {client.address && (
@@ -333,6 +347,7 @@ export const ClientsManager = ({ initialFormOpen = false }: { initialFormOpen?: 
         updateClient
     } = useClientsContext();
 
+    const [columns, setColumns] = useState<2 | 3>(2);
     const [showForm, setShowForm] = useState(initialFormOpen);
     const [searchTerm, setSearchTerm] = useState('');
     const [startDate, setStartDate] = useState('');
@@ -397,7 +412,7 @@ export const ClientsManager = ({ initialFormOpen = false }: { initialFormOpen?: 
     }
 
     return (
-        <div className="space-y-6">
+        <div className="partners-directory space-y-6">
             {/* Header */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <div>
@@ -417,9 +432,9 @@ export const ClientsManager = ({ initialFormOpen = false }: { initialFormOpen?: 
             </div>
 
             {/* Search and Filters */}
-            <div className="bg-white rounded-3xl p-4 sm:p-5 shadow-sm border border-slate-100 flex flex-col gap-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 w-full">
-                    <div className="relative col-span-1 sm:col-span-2 lg:col-span-1">
+            <div className="partner-filters bg-white rounded-3xl p-4 sm:p-5 shadow-sm border border-slate-100 flex flex-col gap-4">
+                <div className="partner-filter-fields grid gap-3 w-full">
+                    <div className="relative">
                         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
                         <input
                             type="text"
@@ -458,142 +473,58 @@ export const ClientsManager = ({ initialFormOpen = false }: { initialFormOpen?: 
                     </select>
                 </div>
 
-                <div className="flex items-center gap-2 text-[10px] font-black text-slate-400 uppercase tracking-widest pl-1">
-                    <Building2 className="w-3.5 h-3.5" />
-                    <span>{pagination?.totalClients || 0} Total Partners found</span>
+            </div>
+
+            <div className="partner-display-switch">
+                <div><Users size={17} /><strong>{pagination?.totalClients || 0} Total Partners Found</strong><span>{columns === 2 ? "2-Column Dual-Track Active" : "Card Grid Active"}</span></div>
+                <div role="group" aria-label="Display view">
+                    <span>Display View:</span>
+                    <button type="button" aria-pressed={columns === 2} onClick={() => setColumns(2)}><Columns2 size={15} /> 2 Columns</button>
+                    <button type="button" aria-pressed={columns === 3} onClick={() => setColumns(3)}><LayoutGrid size={15} /> Card Grid (3 Col)</button>
                 </div>
             </div>
 
-            {/* Client List - Table View */}
-            <div className="bg-white rounded-3xl shadow-sm border border-slate-100 overflow-hidden">
-                {paginatedClients.length === 0 && !loading ? (
-                    <div className="p-12 sm:p-20 text-center">
-                        <div className="w-16 h-16 sm:w-20 sm:h-20 bg-slate-50 rounded-3xl flex items-center justify-center mx-auto mb-6">
-                            <Building2 className="w-8 h-8 sm:w-10 sm:h-10 text-slate-300" />
-                        </div>
-                        <h3 className="text-lg sm:text-xl font-black text-slate-900 mb-2 uppercase tracking-tight">No matching partners</h3>
-                        <p className="text-xs sm:text-sm font-bold text-slate-400 max-w-sm mx-auto">
-                            {searchTerm ? "We couldn't find any results for your search. Try different keywords." : "Your database is empty. Start building your client network today!"}
-                        </p>
-                    </div>
-                ) : (
-                    <div className="overflow-x-auto custom-scrollbar">
-                        <table className="w-full text-left border-collapse min-w-[800px]">
-                            <thead>
-                                <tr className="bg-slate-50/50 border-b border-slate-100">
-                                    <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">Company</th>
-                                    <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">Industry</th>
-                                    <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">Agreement</th>
-                                    <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">BD Lead</th>
-                                    <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">Status</th>
-                                    <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-50 text-sm">
-                                {loading ? (
-                                    <tr>
-                                        <td colSpan={4} className="px-6 py-20 text-center">
-                                            <div className="flex flex-col items-center gap-3">
-                                                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-                                                <span className="text-sm font-medium text-gray-400">Loading directory...</span>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    paginatedClients.map((client) => (
-                                        <tr key={client._id} className="hover:bg-blue-50/30 transition-colors group">
-                                            <td className="px-6 py-4">
-                                                <div className="flex items-center gap-4">
-                                                    <div className="flex-shrink-0">
-                                                        {client.logo ? (
-                                                            <img
-                                                                src={getImageUrl(client.logo)}
-                                                                alt=""
-                                                                className="w-10 h-10 object-cover rounded-lg border border-gray-100 shadow-sm"
-                                                            />
-                                                        ) : (
-                                                            <div className="w-10 h-10 bg-blue-50 rounded-lg flex items-center justify-center text-blue-600 font-bold border border-blue-100">
-                                                                {client.companyName.charAt(0)}
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                    <div>
-                                                        <p className="font-bold text-gray-901 group-hover:text-blue-700 transition-colors">{client.companyName}</p>
-                                                        <p className="text-[10px] text-gray-400 font-medium md:hidden">{client.industry}</p>
-                                                    </div>
-                                                </div>
-                                            </td>
-
-                                            <td className="px-6 py-4 hidden md:table-cell">
-                                                <span className="px-3 py-1 bg-gray-100 text-gray-600 rounded-full text-[11px] font-bold">
-                                                    {client.industry}
-                                                </span>
-                                            </td>
-                                            <td className="px-6 py-4 hidden md:table-cell">
-                                                <span className="text-gray-600 font-medium text-sm">
-                                                    {client.agreementPercentage ? `${client.agreementPercentage}%` : '-'}
-                                                </span>
-                                            </td>
-
-                                            <td className="px-6 py-4 hidden md:table-cell">
-                                                <span className="text-gray-600 font-medium text-sm">
-
-                                                    {client.bdExecutive || '-'}
-                                                </span>
-                                            </td>
-                                            <td className="px-6 py-4">
-                                                <select
-                                                    value={client.active !== false ? 'active' : 'inactive'}
-                                                    onChange={async (e) => {
-                                                        const isActive = e.target.value === 'active';
-                                                        const updatedClient = { ...client, active: isActive };
-                                                        await updateClient(client._id!, updatedClient);
-                                                        fetchPaginatedClients(currentPage, limit, searchTerm, startDate, endDate, selectedBDExecutive);
-                                                    }}
-                                                    className={`px-3 py-1 rounded-full text-xs font-semibold border cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-colors ${client.active !== false ? 'bg-green-50 text-green-700 border-green-200' : 'bg-red-50 text-red-700 border-red-200'}`}
-                                                >
-                                                    <option value="active">Active</option>
-                                                    <option value="inactive">Inactive</option>
-                                                </select>
-                                            </td>
-                                            <td className="px-6 py-4 text-right">
-                                                <div className="flex items-center justify-end gap-1">
-                                                    <button
-                                                        onClick={() => setSelectedClientForDetails(client)}
-                                                        className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
-                                                        title="View Details"
-                                                    >
-                                                        <Eye className="w-4.5 h-4.5" />
-                                                    </button>
-                                                    <button
-                                                        onClick={() => handleEdit(client)}
-                                                        className="p-2 text-gray-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-all"
-                                                        title="Edit"
-                                                    >
-                                                        <Pencil className="w-4 h-4" />
-                                                    </button>
-                                                    <button
-                                                        onClick={() => client._id && handleDelete(client._id)}
-                                                        className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all"
-                                                        title="Delete"
-                                                    >
-                                                        <Trash2 className="w-4 h-4" />
-                                                    </button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    ))
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
-            </div>
+            {loading ? <div className="partner-empty" role="status">Loading directory...</div> : paginatedClients.length === 0 ? (
+                <div className="partner-empty"><Building2 size={30} /><h3>No matching partners</h3><p>Try adjusting your filters or add a new client.</p></div>
+            ) : (
+                <div className="partner-directory-grid" data-columns={columns}>
+                    {paginatedClients.map(client => (
+                        <article className="partner-directory-card" key={client._id}>
+                            <div className="partner-directory-card-top">
+                                <span className="partner-card-logo">{client.logo ? <img src={getImageUrl(client.logo)} alt="" /> : client.companyName?.slice(0, 2).toUpperCase()}</span>
+                                <div className="partner-card-identity">
+                                    <h3><button type="button" className="partner-name-link" onClick={() => setSelectedClientForDetails(client)}>{client.companyName}</button></h3>
+                                    <p>Industry: <span>{client.industry || "Unassigned"}</span></p>
+                                </div>
+                                <select
+                                    aria-label={`Status for ${client.companyName}`}
+                                    data-active={client.active !== false}
+                                    value={client.active !== false ? "active" : "inactive"}
+                                    onChange={async event => {
+                                        await updateClient(client._id!, { ...client, active: event.target.value === "active" });
+                                        fetchPaginatedClients(currentPage, limit, searchTerm, startDate, endDate, selectedBDExecutive);
+                                    }}
+                                >
+                                    <option value="active">Active</option><option value="inactive">Inactive</option>
+                                </select>
+                            </div>
+                            <div className="partner-directory-card-bottom">
+                                <dl><div><dt>Agreement:</dt><dd>{client.agreementPercentage ? `${client.agreementPercentage}%` : "—"}</dd></div><div><dt>BD Lead:</dt><dd>{client.bdExecutive || "—"}</dd></div></dl>
+                                <div className="partner-card-actions">
+                                    <button type="button" title="View" aria-label={`View ${client.companyName}`} onClick={() => setSelectedClientForDetails(client)}><Eye size={17} /></button>
+                                    <button type="button" title="Edit" aria-label={`Edit ${client.companyName}`} onClick={() => handleEdit(client)}><Pencil size={17} /></button>
+                                    <button type="button" title="Delete" aria-label={`Delete ${client.companyName}`} onClick={() => handleDelete(client._id!)}><Trash2 size={17} /></button>
+                                </div>
+                            </div>
+                        </article>
+                    ))}
+                </div>
+            )}
 
             {/* Pagination Controls */}
             {
                 paginatedClients.length > 0 && (
-                    <div className="p-4 flex items-center justify-between bg-white rounded-xl shadow-md border border-gray-200">
+                    <div className="partner-pagination p-4 flex items-center justify-between bg-white rounded-xl border border-gray-200">
                         <div className="text-sm text-slate-500">
                             Showing {((currentPage - 1) * limit) + 1} to {Math.min(currentPage * limit, pagination?.totalClients || 0)} of {pagination?.totalClients || 0} clients
                         </div>

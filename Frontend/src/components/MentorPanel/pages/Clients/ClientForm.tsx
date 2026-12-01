@@ -1,3 +1,4 @@
+import "./partners-design.css";
 import React, { useState } from 'react';
 import { X, Trash2, Upload, Image as ImageIcon } from 'lucide-react';
 import { toast } from 'react-toastify';
@@ -78,6 +79,14 @@ export const ClientForm: React.FC<ClientFormProps> = ({ onClose, onSuccess, init
         billingDetails: [{ address: '', state: '', gstNumber: '' }],
         pocs: [{ name: '', email: '', phone: '', altPhone: '', linkedinUrl: '' }]
     });
+    const [step, setStep] = useState(0);
+    const steps = [
+        { key: "brand", label: "Brand & General Info", title: "Brand & General Information", description: "Logo, basic profile & overview" },
+        { key: "contract", label: "Contract & Leadership", title: "Contract & Leadership", description: "Lead executive & fee terms" },
+        ...(user?.designation !== "Mentor" ? [{ key: "billing", label: "Billing Locations & Tax", title: "Billing Locations & Tax", description: "Primary & additional sites" }] : []),
+        { key: "contacts", label: "Stakeholder Directory", title: "Stakeholder Directory & Review", description: "Contacts & confirmation" },
+    ];
+    const current = steps[step];
     const [loading, setLoading] = useState(false);
     const [logoPreview, setLogoPreview] = useState<string | null>(initialData?.logo ? getImageUrl(initialData.logo) : null);
     const [logoFile, setLogoFile] = useState<File | null>(null);
@@ -146,6 +155,14 @@ export const ClientForm: React.FC<ClientFormProps> = ({ onClose, onSuccess, init
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        const form = e.currentTarget as HTMLFormElement;
+        const invalidField = form.querySelector<HTMLInputElement>("input:invalid, select:invalid, textarea:invalid");
+        if (invalidField) {
+            const invalidStep = steps.findIndex(item => item.key === invalidField.closest<HTMLElement>("[data-partner-step]")?.dataset.partnerStep);
+            if (invalidStep >= 0) setStep(invalidStep);
+            requestAnimationFrame(() => invalidField.reportValidity());
+            return;
+        }
         setLoading(true);
 
         try {
@@ -223,24 +240,36 @@ export const ClientForm: React.FC<ClientFormProps> = ({ onClose, onSuccess, init
     };
 
     return (
-        <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-md z-[100] flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-4xl max-h-[95vh] rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col border border-white/20 animate-in zoom-in-95 duration-200">
+        <div className="partner-overlay fixed inset-0 bg-slate-900/80 backdrop-blur-md z-[100] flex items-center justify-center p-4">
+            <div role="dialog" aria-modal="true" aria-label={initialData ? "Edit Partner" : "Register New Partner"} className="partner-wizard bg-white w-full max-w-4xl max-h-[95vh] rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col border border-white/20 animate-in zoom-in-95 duration-200">
                 <div className="flex justify-between items-center p-6 sm:p-10 border-b bg-gradient-to-r from-slate-50/50 to-blue-50/50">
                     <div>
                         <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                            {initialData ? 'Update Partner Profile' : 'Register New Partner'}
+                            {initialData ? 'Edit Partner' : 'Register New Partner'}
                         </h2>
                         <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">Partner onboarding portal</p>
                     </div>
                     <button
                         onClick={onClose}
+                        aria-label="Close partner form"
                         className="p-3 hover:bg-white rounded-2xl transition-all shadow-sm sm:shadow-none border border-transparent hover:border-slate-100 group"
                     >
                         <X size={24} className="text-slate-400 group-hover:text-slate-600" />
                     </button>
                 </div>
 
-                <form onSubmit={handleSubmit} className="p-6 sm:p-10 overflow-y-auto flex-1 custom-scrollbar space-y-12">
+                <div className="partner-wizard-layout">
+                    <aside className="partner-step-rail">
+                        <div className="partner-step-progress"><span>Progress</span><strong>{Math.round(((step + 1) / steps.length) * 100)}% Completed</strong><progress value={step + 1} max={steps.length} aria-label="Partner onboarding progress" /></div>
+                        <nav aria-label="Partner setup steps">{steps.map((item, index) => (
+                            <button key={item.key} type="button" aria-current={step === index ? "step" : undefined} onClick={() => setStep(index)}>
+                                <span>{index + 1}</span><div><strong>{item.label}</strong><small>{item.description}</small></div>
+                            </button>
+                        ))}</nav>
+                    </aside>
+                    <form onSubmit={handleSubmit} noValidate className="partner-wizard-form">
+                        <div className="partner-wizard-step-header"><span>Step {step + 1} of {steps.length}</span><h3>{current.title}</h3><p>{current.description}</p></div>
+                        <div hidden={current.key !== "brand"} data-partner-step="brand" className="space-y-6">
                     {/* Logo Upload Section */}
                     <div className="space-y-6">
                         <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
@@ -346,6 +375,11 @@ export const ClientForm: React.FC<ClientFormProps> = ({ onClose, onSuccess, init
                                 />
                             </div>
 
+                        </div>
+                    </div>
+                    </div>
+                    <div hidden={current.key !== "contract"} data-partner-step="contract">
+                        <div className="partner-fields-panel grid grid-cols-1 sm:grid-cols-2 gap-5">
                             {(user?.isAdmin || user?.designation === 'Admin' || user?.designation === 'Manager' || user?.designation === 'Mentor') && (
                                 <div className="sm:col-span-2">
                                     <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2 px-1">Lead Executive</label>
@@ -371,7 +405,8 @@ export const ClientForm: React.FC<ClientFormProps> = ({ onClose, onSuccess, init
                                 </div>
                             )}
 
-                            {user?.designation !== 'Mentor' && (
+                            <div hidden={current.key !== "billing"} data-partner-step="billing">
+                    {user?.designation !== 'Mentor' && (
                                 <div className="sm:col-span-2 border-t border-slate-100 pt-8 mt-4">
                                     <label className="block text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-6 px-1">Contract details</label>
                                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
@@ -559,6 +594,8 @@ export const ClientForm: React.FC<ClientFormProps> = ({ onClose, onSuccess, init
                         </div>
                     )}
 
+                    </div>
+                    <div hidden={current.key !== "contacts"} data-partner-step="contacts">
                     {/* POC Section */}
                     <div className="space-y-6">
                         <div className="flex justify-between items-center px-1">
@@ -638,28 +675,24 @@ export const ClientForm: React.FC<ClientFormProps> = ({ onClose, onSuccess, init
                         </div>
                     </div>
 
-                    <div className="flex flex-col sm:flex-row justify-end gap-3 pt-8 border-t bg-slate-50/30 -mx-6 sm:-mx-10 px-6 sm:px-10 pb-0">
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            className="w-full sm:w-auto px-8 py-3 bg-white border border-slate-200 text-slate-700 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-slate-50 transition-all text-center"
-                        >
-                            Discard
-                        </button>
-                        <button
-                            type="submit"
-                            disabled={loading}
-                            className="w-full sm:w-auto px-10 py-3 bg-blue-600 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-blue-700 transition-all shadow-lg shadow-blue-500/20 disabled:opacity-50 active:scale-95 text-center"
-                        >
-                            {loading ? (
-                                <div className="flex items-center justify-center gap-2">
-                                    <div className="w-3 h-3 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-                                    Processing...
-                                </div>
-                            ) : (initialData ? 'Update Profile' : 'Authorize Partner')}
-                        </button>
                     </div>
-                </form>
+                    <div className="partner-wizard-footer">
+                        <button type="button" onClick={onClose}>Cancel</button>
+                        <div>
+                            {step > 0 && <button type="button" onClick={() => setStep(step - 1)}>Previous</button>}
+                            {step < steps.length - 1 ? (
+                                <button type="button" className="partner-primary-button" onClick={event => {
+                                    const invalid = event.currentTarget.form?.querySelector<HTMLInputElement>("[data-partner-step]:not([hidden]) input:invalid, [data-partner-step]:not([hidden]) select:invalid, [data-partner-step]:not([hidden]) textarea:invalid");
+                                    if (invalid) { invalid.reportValidity(); return; }
+                                    setStep(step + 1);
+                                }}>Next Step</button>
+                            ) : (
+                                <button type="submit" className="partner-primary-button" disabled={loading}>{loading ? "Processing..." : initialData ? "Update Profile" : "Register Partner"}</button>
+                            )}
+                        </div>
+                    </div>
+                    </form>
+                </div>
             </div>
         </div>
     );

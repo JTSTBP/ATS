@@ -76,7 +76,7 @@ function isDocxMime(mimeType) {
   );
 }
 
-async function extractTextFromBuffer(buffer, mimeType) {
+async function extractTextFromBuffer(buffer, mimeType, { strict = false } = {}) {
   // Ensure we always work with a proper Buffer
   if (buffer && !(buffer instanceof Buffer)) {
     buffer = Buffer.from(buffer);
@@ -92,7 +92,7 @@ async function extractTextFromBuffer(buffer, mimeType) {
   if (isPdfMime(mimeType)) {
     // Primary: pdf-parse (fast, handles most PDFs)
     try {
-      const data = await pdfParse(buffer);
+      const data = await pdfParse(buffer, strict ? { max: 12 } : undefined);
       const text = data.text || "";
       console.log("pdf-parse succeeded. Text length:", text.length);
       if (text.trim().length > 50) return text;
@@ -106,13 +106,24 @@ async function extractTextFromBuffer(buffer, mimeType) {
       const pdfjsLib = await import("pdfjs-dist/legacy/build/pdf.mjs");
       const workerPath = path.resolve(__dirname, "../node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs");
       pdfjsLib.GlobalWorkerOptions.workerSrc = `file:///${workerPath.replace(/\\/g, "/")}`;
-      const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(buffer) });
+      const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(buffer), isEvalSupported: false });
       const pdfDoc = await loadingTask.promise;
       let fullText = "";
-      for (let i = 1; i <= pdfDoc.numPages; i++) {
+      for (let i = 1; i <= (strict ? Math.min(pdfDoc.numPages, 12) : pdfDoc.numPages); i++) {
         const page = await pdfDoc.getPage(i);
         const content = await page.getTextContent();
-        const pageText = content.items.map((item) => item.str).join("\n");
+        let pageText = "";
+        let previousY;
+        for (const item of content.items) {
+          if (typeof item.str !== "string") continue;
+          const y = item.transform?.[5];
+          if (previousY !== undefined && y !== undefined && Math.abs(y - previousY) > 2 && !pageText.endsWith("\n")) {
+            pageText += "\n";
+          }
+          pageText += item.str;
+          if (item.hasEOL) pageText += "\n";
+          previousY = y;
+        }
         fullText += pageText + "\n";
       }
       console.log("pdfjs-dist fallback succeeded. Text length:", fullText.length);
@@ -121,7 +132,7 @@ async function extractTextFromBuffer(buffer, mimeType) {
       console.error("pdfjs-dist fallback error:", fallbackErr.message);
     }
 
-    return buffer.toString("utf8");
+    return strict ? "" : buffer.toString("utf8");
   }
 
   if (isDocxMime(mimeType)) {
@@ -136,6 +147,7 @@ async function extractTextFromBuffer(buffer, mimeType) {
     } catch (err) {
       console.error("mammoth error:", err.message);
     }
+    if (strict) return "";
     // Fallback: raw utf8 for doc/rtf
     return buffer.toString("utf8").replace(/[^\x20-\x7E\n\r\t]/g, " ");
   }
