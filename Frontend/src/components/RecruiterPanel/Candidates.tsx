@@ -19,7 +19,8 @@ import CandidateModal from "./CandidateModal";
 import { StatusUpdateModal } from "../Common/StatusUpdateModal";
 import { CommentModal } from "../Common/CommentModal";
 import { formatDate } from "../../utils/dateUtils";
-import { getFilePreviewUrl, isWordDocument } from "../../utils/imageUtils";
+import axios from "axios";
+import { getFilePreviewUrl, getImageUrl, isWordDocument } from "../../utils/imageUtils";
 import { toast } from "react-toastify";
 
 // 🔹 Searchable Select Component
@@ -110,6 +111,26 @@ const SearchableSelect = ({
   );
 };
 
+async function openResume(candidateId: string) {
+  const tab = window.open("about:blank", "_blank");
+  if (!tab) {
+    toast.error("Allow pop-ups to open the resume.");
+    return;
+  }
+  tab.opener = null;
+  try {
+    const { data } = await axios.get(
+      `${import.meta.env.VITE_BACKEND_URL}/api/CandidatesJob/${encodeURIComponent(candidateId)}/resume-link`
+    );
+    tab.location.replace(getImageUrl(data.url));
+  } catch (error) {
+    tab.close();
+    toast.error(axios.isAxiosError(error) && error.response?.data?.message
+      ? error.response.data.message
+      : "Could not open this resume.");
+  }
+}
+
 export default function Candidates() {
   const {
     statusCounts,
@@ -122,6 +143,7 @@ export default function Candidates() {
   const { jobs, fetchJobs } = useJobContext();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const requirementId = searchParams.get('requirementId') || undefined;
 
   // Filters State
   const [searchTerm, setSearchTerm] = useState("");
@@ -185,6 +207,7 @@ export default function Candidates() {
         1,
         10,
         {
+          requirementId,
           search: debouncedSearch,
           status: statusFilter === "All Status" ? undefined : statusFilter,
           client: clientFilter === "" ? undefined : clientFilter,
@@ -198,7 +221,7 @@ export default function Candidates() {
         }
       );
     }
-  }, [user, debouncedSearch, statusFilter, clientFilter, jobTitleFilter, startDate, endDate, joinStartDate, joinEndDate, selectStartDate, selectEndDate, fetchJobs, fetchRoleBasedCandidates]);
+  }, [user, requirementId, debouncedSearch, statusFilter, clientFilter, jobTitleFilter, startDate, endDate, joinStartDate, joinEndDate, selectStartDate, selectEndDate, fetchJobs, fetchRoleBasedCandidates]);
 
   // Handle Page Change
   const handlePageChange = (newPage: number) => {
@@ -209,6 +232,7 @@ export default function Candidates() {
         newPage,
         10,
         {
+          requirementId,
           search: debouncedSearch,
           status: statusFilter === "All Status" ? undefined : statusFilter,
           client: clientFilter === "" ? undefined : clientFilter,
@@ -257,6 +281,7 @@ export default function Candidates() {
           pagination.currentPage,
           10,
           {
+            requirementId,
             search: debouncedSearch,
             status: statusFilter === "All Status" ? undefined : statusFilter,
             client: clientFilter,
@@ -302,11 +327,11 @@ export default function Candidates() {
           </div>
           <div className="flex gap-2">
             <button
-              onClick={() => navigate("/Recruiter/upload-source-candidate")}
-              className="flex items-center justify-center gap-2 px-6 py-3 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-all shadow-md hover:shadow-emerald-200/50 font-semibold"
+              onClick={() => navigate("/Recruiter/upload-cv")}
+              className="flex items-center justify-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-all shadow-md hover:shadow-blue-200/50 font-semibold"
             >
               <Upload size={20} />
-              <span>Upload Source Candidate</span>
+              <span>Upload Candidate</span>
             </button>
           </div>
         </div>
@@ -482,22 +507,17 @@ export default function Candidates() {
                       <CandidateProfileCard key={candidate._id} candidate={candidate}
 onOpen={() => { setSelectedCandidate(candidate); setIsModalOpen(true); }}
 resume={<>{candidate.resumeUrl ? (
-                            <a
-                              href={getFilePreviewUrl(candidate.resumeUrl)}
-                              target="_blank"
-                              rel="noopener noreferrer"
+                            <button
+                              type="button"
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 text-blue-600 rounded-lg text-xs font-bold hover:bg-blue-100 transition-colors border border-blue-100"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                // Optional: Show toast for Word docs preview
-                                if (candidate.resumeUrl && isWordDocument(candidate.resumeUrl)) {
-                                  toast.info("Opening Word document preview");
-                                }
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                if (candidate._id) void openResume(candidate._id);
                               }}
                             >
                               <Upload size={14} />
                               {isWordDocument(candidate.resumeUrl) ? 'Download Resume' : 'View Resume'}
-                            </a>
+                            </button>
                           ) : (
                             <span className="text-slate-300 text-xs font-medium">No Resume</span>
                           )}</>}
@@ -644,6 +664,7 @@ details={<>{statusFilter === "Joined" && (
                   pagination.currentPage,
                   10,
                   {
+                    requirementId,
                     search: debouncedSearch,
                     status: statusFilter === "All Status" ? undefined : statusFilter,
                     client: clientFilter,

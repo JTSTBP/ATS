@@ -44,7 +44,7 @@ function PersonCard({ person, lead = false }: { person: Person; lead?: boolean }
   );
 }
 
-export function JobDetailsModal({ job, onClose }: { job: any; onClose: () => void }) {
+export function JobDetailsModal({ job, onClose, refreshDetails = true }: { job: any; onClose: () => void; refreshDetails?: boolean }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const { fetchJobById } = useJobContext();
@@ -60,13 +60,13 @@ export function JobDetailsModal({ job, onClose }: { job: any; onClose: () => voi
   }, []);
 
   useEffect(() => {
-    if (!jobId) return;
+    if (!jobId || !refreshDetails) return;
     let active = true;
     void fetchJobById(jobId).then(updated => {
       if (active && updated) setLatest(updated);
     });
     return () => { active = false; };
-  }, [jobId, fetchJobById]);
+  }, [jobId, fetchJobById, refreshDetails]);
 
   if (!job) return null;
   const synced = latest && latest._id === jobId;

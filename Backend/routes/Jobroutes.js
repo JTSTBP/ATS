@@ -344,6 +344,88 @@ router.get("/createdby/:userId", async (req, res) => {
   }
 });
 
+router.get("/my-requirements", protect, async (req, res) => {
+  if (req.user.designation !== "Recruiter") {
+    return res.status(403).json({ success: false, message: "This view is for recruiters." });
+  }
+
+  try {
+    const recruiterId = req.user._id;
+    const exactText = value => typeof value === "string" ? value.trim().slice(0, 100) : "";
+    const literalSearch = value => new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    const page = Math.max(1, Math.min(100000, Number.parseInt(req.query.page, 10) || 1));
+    const limit = Math.max(1, Math.min(50, Number.parseInt(req.query.limit, 10) || 10));
+    const search = exactText(req.query.search);
+    const clientSearch = exactText(req.query.clientSearch);
+    const query = { assignedRecruiters: recruiterId };
+
+    if (["Open", "Closed", "On Hold"].includes(req.query.status)) query.status = req.query.status;
+    if (search) {
+      const pattern = literalSearch(search);
+      query.$or = [{ title: pattern }, { department: pattern }, { "location.name": pattern }];
+    }
+    if (clientSearch) {
+      const clients = await Client.find({ companyName: literalSearch(clientSearch) }).distinct("_id");
+      query.clientId = { $in: clients };
+    }
+
+    const [jobs, totalJobs, openJobs] = await Promise.all([
+      Job.find(query)
+        .select("title description department location industry requirements employmentType noOfPositions status keySkills salary experience screeningQuestions stages candidateFields jdFile jdFileName clientId createdAt")
+        .populate("clientId", "companyName logo websiteUrl")
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * limit).limit(limit).lean(),
+      Job.countDocuments(query),
+      query.status && query.status !== "Open" ? [] : Job.find({ ...query, status: "Open" }).select("_id clientId noOfPositions").lean(),
+    ]);
+
+    const Candidate = require("../models/CandidatesByJob");
+    const [counts, joined] = await Promise.all([
+      Candidate.aggregate([
+        { $match: { createdBy: recruiterId, jobId: { $in: jobs.map(job => job._id) } } },
+        { $group: { _id: { jobId: "$jobId", status: candidateTabStatus }, count: { $sum: 1 } } },
+      ]),
+      Candidate.countDocuments({ createdBy: recruiterId, status: "Joined", jobId: { $in: openJobs.map(job => job._id) } }),
+    ]);
+    const countsByJob = new Map();
+    for (const entry of counts) {
+      const jobId = String(entry._id.jobId);
+      const bucket = countsByJob.get(jobId) || new Map();
+      bucket.set(entry._id.status, entry.count);
+      countsByJob.set(jobId, bucket);
+    }
+    const scopedJobs = jobs.map(job => {
+      const bucket = countsByJob.get(String(job._id)) || new Map();
+      return {
+        ...job,
+        clientId: job.clientId?.logo ? { ...job.clientId, logo: getSignedUrl(job.clientId.logo) } : job.clientId,
+        jdFile: job.jdFile ? getSignedUrl(job.jdFile) : undefined,
+        candidateCount: [...bucket.values()].reduce((sum, count) => sum + count, 0),
+        newResponses: bucket.get("New") || 0,
+        shortlisted: bucket.get("Shortlisted") || 0,
+        profileShared: bucket.get("Profile Shared") || 0,
+        interviewed: bucket.get("Interviewed") || 0,
+        selected: bucket.get("Selected") || 0,
+        joined: bucket.get("Joined") || 0,
+      };
+    });
+    return res.json({
+      success: true,
+      jobs: scopedJobs,
+      totalJobs,
+      totalPages: Math.ceil(totalJobs / limit),
+      stats: {
+        activeClients: new Set(openJobs.map(job => job.clientId && String(job.clientId)).filter(Boolean)).size,
+        activeJobs: openJobs.length,
+        positionsLeft: Math.max(0, openJobs.reduce((sum, job) => sum + (job.noOfPositions || 0), 0) - joined),
+      },
+    });
+  } catch (error) {
+    console.error("Error fetching recruiter requirements:", error.message);
+    return res.status(500).json({ success: false, message: "Failed to load your requirements." });
+  }
+});
+
 // 🎯 Get jobs assigned to a specific recruiter
 router.get("/assigned/:recruiterId", async (req, res) => {
   try {

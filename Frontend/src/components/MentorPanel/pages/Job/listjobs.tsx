@@ -1,6 +1,6 @@
 
 import React from "react";
-import { RefreshCcw, Edit, Eye, Trash2, Building2, Download } from "lucide-react";
+import { RefreshCcw, Edit, Eye, Trash2, Building2, Download, Upload } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../../../context/AuthProvider";
 import { getImageUrl, downloadFile } from "../../../../utils/imageUtils";
@@ -26,6 +26,9 @@ interface JobCardProps {
     onView?: (id?: string | number) => void;
     onEdit?: (id?: string | number) => void;
     onDelete?: (id?: string | number) => void;
+    readOnly?: boolean;
+    onCandidates?: (status?: string) => void;
+    onUploadCandidate?: () => void;
     onRefresh?: (id?: string | number) => void;
     onStatusChange?: (id: string, status: string) => void;
     positions?: number;
@@ -52,6 +55,9 @@ const JobCard: React.FC<JobCardProps> = ({
     onView,
     onEdit,
     onDelete,
+    readOnly = false,
+    onCandidates,
+    onUploadCandidate,
     onRefresh,
     onStatusChange,
     positions,
@@ -62,6 +68,7 @@ const JobCard: React.FC<JobCardProps> = ({
     const { user } = useAuth(); // Assuming useAuth is available or imported
     const navigate = useNavigate();
     const handleTitleClick = (status?: string) => {
+        if (onCandidates) { onCandidates(status); return; }
         if (id) {
             const basePath =
                 user?.designation === "Admin"
@@ -121,12 +128,15 @@ const JobCard: React.FC<JobCardProps> = ({
                     <button type="button" onClick={() => onView?.(id)} disabled={!onView}>
                         <Eye size={15} aria-hidden="true" /> View
                     </button>
-                    <button type="button" onClick={() => onEdit?.(id)} disabled={!onEdit}>
+                    {onEdit && <button type="button" onClick={() => onEdit?.(id)} disabled={!onEdit}>
                         <Edit size={15} aria-hidden="true" /> Edit
-                    </button>
-                    <button type="button" onClick={() => onDelete?.(id)} disabled={!onDelete}>
+                    </button>}
+                    {onDelete && <button type="button" onClick={() => onDelete?.(id)} disabled={!onDelete}>
                         <Trash2 size={15} className="text-red-600" aria-hidden="true" /> Delete
-                    </button>
+                    </button>}
+                    {onUploadCandidate && <button type="button" className="requirement-upload-candidate" onClick={onUploadCandidate}>
+                        <Upload size={15} aria-hidden="true" /> Upload Candidate
+                    </button>}
                     <button
                         type="button"
                         disabled={!jdFile}
@@ -140,7 +150,7 @@ const JobCard: React.FC<JobCardProps> = ({
 
             <div className="requirement-card-meta">
                 <div>{tags.map((tag, index) => <span key={index}>{tag}</span>)}</div>
-                <p>Posted: {postedDate} · Recruiter: {postedBy === "You" ? "me" : postedBy}</p>
+                <p>Posted: {postedDate}{!readOnly && (" · Recruiter: " + (postedBy === "You" ? "me" : postedBy))}</p>
             </div>
             <div className="requirement-metric-grid">
                 {[
@@ -157,11 +167,11 @@ const JobCard: React.FC<JobCardProps> = ({
                 ))}
                 <div className="requirement-metric-state" data-color="green">
                     <span>State</span>
-                    <select aria-label="Requirement state" value={status} onChange={event => onStatusChange?.(id as string, event.target.value)}>
+                    {readOnly ? <strong className="text-xs">{status || "Unknown"}</strong> : <select aria-label="Requirement state" value={status} onChange={event => onStatusChange?.(id as string, event.target.value)}>
                         <option value="Open">Open</option>
                         <option value="Closed">Closed</option>
                         <option value="On Hold">Hold</option>
-                    </select>
+                    </select>}
                     <small>{status === "Open" ? "Pipeline Active" : status === "Closed" ? "Pipeline Closed" : "Pipeline On Hold"}{positions !== undefined && ` · ${positions} Pos.`}</small>
                 </div>
             </div>

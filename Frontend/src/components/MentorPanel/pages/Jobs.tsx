@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import "./requirements-design.css";
 import { useEffect, useState, useMemo } from "react";
 import {
@@ -41,12 +41,14 @@ interface JobType {
 
 
 interface JobsManagerProps {
+  recruiterView?: boolean;
   initialFormOpen?: boolean;
   onFormClose?: () => void;
   initialSearchTerm?: string;
 }
 
 export const JobsManager = ({
+  recruiterView = false,
   initialFormOpen = false,
   onFormClose,
   initialSearchTerm = "",
@@ -54,10 +56,10 @@ export const JobsManager = ({
   // console.log("JobsManager rendered. onNavigateToCandidates defined:", !!onNavigateToCandidates);
   /* New Pagination Logic */
   const {
-    paginatedJobs,
-    pagination,
+    paginatedJobs: staffJobs,
+    pagination: staffPagination,
     fetchPaginatedJobs,
-    loading,
+    loading: staffLoading,
     deleteJob,
     updateJobStatus,
     jobs
@@ -68,16 +70,39 @@ export const JobsManager = ({
   const { candidates, fetchallCandidates } = useCandidateContext(); // Get all candidates
 
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const [myRequirements, setMyRequirements] = useState<{
+    jobs: typeof staffJobs;
+    totalJobs: number;
+    totalPages: number;
+    stats: { activeClients: number; activeJobs: number; positionsLeft: number };
+  } | null>(null);
+  const [myLoading, setMyLoading] = useState(true);
+  const [myError, setMyError] = useState(false);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const paginatedJobs = recruiterView ? myRequirements?.jobs || [] : staffJobs;
+  const pagination = recruiterView ? myRequirements : staffPagination;
+  const loading = recruiterView ? myLoading : staffLoading;
+  const storageKey = recruiterView ? "ats_recruiter_jobs" : "ats_jobs";
+
+  const candidateUrl = (id: string | undefined, status: string) => {
+    const params = new URLSearchParams({ requirementId: id || "" });
+    if (status !== "all") params.set("status", status);
+    return "/Recruiter/candidates?" + params.toString();
+  };
+
 
   // Fetch candidates and users for stats calculation
   useEffect(() => {
+    if (recruiterView) return;
     fetchallCandidates();
     fetchUsers();
     fetchClients();
-  }, []);
+  }, [recruiterView]);
 
   // Scoping logic for Stats
   const scopedData = useMemo(() => {
+    if (recruiterView) return { scopedJobs: [], scopedCandidates: [] };
     if (!user || !jobs || !candidates || !users) return { scopedJobs: jobs, scopedCandidates: candidates };
 
     // Admin sees all
@@ -150,12 +175,12 @@ export const JobsManager = ({
     });
 
     return { scopedJobs, scopedCandidates, allReporteeIds };
-  }, [user, jobs, candidates, users]);
+  }, [recruiterView, user, jobs, candidates, users]);
 
   // Team users for dropdowns (scoped to the logged-in user's hierarchy)
   const { createdByUsers, assignedToUsers } = useMemo(() => {
     const empty = { createdByUsers: [], assignedToUsers: [] };
-    if (!user || !users) return empty;
+    if (recruiterView || !user || !users) return empty;
     const activeUsers = users.filter((u: any) => !u.isDisabled);
     const role = user.designation?.toLowerCase();
 
@@ -217,7 +242,7 @@ export const JobsManager = ({
 
     const team = uniqueById([self]);
     return { createdByUsers: onlyCreators(team), assignedToUsers: team };
-  }, [user, users]);
+  }, [recruiterView, user, users]);
 
   const { scopedJobs, scopedCandidates } = scopedData;
 
@@ -230,21 +255,21 @@ export const JobsManager = ({
   const [editingJob, setEditingJob] = useState<any | null>(null);
 
   // Persistence logic for filters
-  const [searchTerm, setSearchTerm] = useState(() => sessionStorage.getItem('ats_jobs_searchTerm') || initialSearchTerm);
-  const [clientSearchTerm, setClientSearchTerm] = useState(() => sessionStorage.getItem('ats_jobs_clientSearchTerm') || "");
-  const [filterStatus, setFilterStatus] = useState<string>(() => sessionStorage.getItem('ats_jobs_filterStatus') || "all");
-  const [filterCreatedBy, setFilterCreatedBy] = useState<string>(() => sessionStorage.getItem('ats_jobs_filterCreatedBy') || "all");
-  const [filterAssignedTo, setFilterAssignedTo] = useState<string>(() => sessionStorage.getItem('ats_jobs_filterAssignedTo') || "all");
-  const [currentPage, setCurrentPage] = useState(() => Number(sessionStorage.getItem('ats_jobs_currentPage')) || 1);
+  const [searchTerm, setSearchTerm] = useState(() => sessionStorage.getItem(storageKey + '_searchTerm') || initialSearchTerm);
+  const [clientSearchTerm, setClientSearchTerm] = useState(() => sessionStorage.getItem(storageKey + '_clientSearchTerm') || "");
+  const [filterStatus, setFilterStatus] = useState<string>(() => sessionStorage.getItem(storageKey + '_filterStatus') || "all");
+  const [filterCreatedBy, setFilterCreatedBy] = useState<string>(() => sessionStorage.getItem(storageKey + '_filterCreatedBy') || "all");
+  const [filterAssignedTo, setFilterAssignedTo] = useState<string>(() => sessionStorage.getItem(storageKey + '_filterAssignedTo') || "all");
+  const [currentPage, setCurrentPage] = useState(() => Number(sessionStorage.getItem(storageKey + '_currentPage')) || 1);
 
   // Update session storage when filters change
   useEffect(() => {
-    sessionStorage.setItem('ats_jobs_searchTerm', searchTerm);
-    sessionStorage.setItem('ats_jobs_clientSearchTerm', clientSearchTerm);
-    sessionStorage.setItem('ats_jobs_filterStatus', filterStatus);
-    sessionStorage.setItem('ats_jobs_filterCreatedBy', filterCreatedBy);
-    sessionStorage.setItem('ats_jobs_filterAssignedTo', filterAssignedTo);
-    sessionStorage.setItem('ats_jobs_currentPage', currentPage.toString());
+    sessionStorage.setItem(storageKey + '_searchTerm', searchTerm);
+    sessionStorage.setItem(storageKey + '_clientSearchTerm', clientSearchTerm);
+    sessionStorage.setItem(storageKey + '_filterStatus', filterStatus);
+    sessionStorage.setItem(storageKey + '_filterCreatedBy', filterCreatedBy);
+    sessionStorage.setItem(storageKey + '_filterAssignedTo', filterAssignedTo);
+    sessionStorage.setItem(storageKey + '_currentPage', currentPage.toString());
   }, [searchTerm, clientSearchTerm, filterStatus, filterCreatedBy, filterAssignedTo, currentPage]);
 
   useEffect(() => {
@@ -266,7 +291,7 @@ export const JobsManager = ({
   }, [createdByUsers, filterCreatedBy]);
 
   // Calculate Stats
-  const stats = useMemo(() => {
+  const staffStats = useMemo(() => {
     // Apply filters to scopedJobs for stats calculation
     const filteredJobsForStats = scopedJobs.filter((job: any) => {
       // 1. Status Filter (mirroring server logic)
@@ -338,10 +363,42 @@ export const JobsManager = ({
   }, [scopedJobs, scopedCandidates, searchTerm, clientSearchTerm, filterStatus]);
 
   // Simulated user permissions
-  const canManageJobs = true;
+  const canManageJobs = !recruiterView;
+  const stats = recruiterView ? myRequirements?.stats || { activeClients: 0, activeJobs: 0, positionsLeft: 0 } : staffStats;
+
+  useEffect(() => {
+    if (!recruiterView || !user?._id) return;
+    const controller = new AbortController();
+    setMyLoading(true);
+    setMyError(false);
+    const timer = setTimeout(async () => {
+      const params = new URLSearchParams({
+        page: String(currentPage), limit: String(limit),
+        search: searchTerm, clientSearch: clientSearchTerm, status: filterStatus
+      });
+      try {
+        const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/jobs/my-requirements?${params}`, {
+          headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` },
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("Could not load requirements");
+        const data = await response.json();
+        if (!controller.signal.aborted) {
+          setMyRequirements(data);
+          if (currentPage > Math.max(1, data.totalPages)) setCurrentPage(Math.max(1, data.totalPages));
+        }
+      } catch {
+        if (!controller.signal.aborted) { setMyError(true); setMyRequirements(null); }
+      } finally {
+        if (!controller.signal.aborted) setMyLoading(false);
+      }
+    }, 300);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [recruiterView, user?._id, currentPage, limit, searchTerm, clientSearchTerm, filterStatus, refreshVersion]);
 
   // Replaces the old useEffect(fetchJobs)
   useEffect(() => {
+    if (recruiterView) return;
     const timer = setTimeout(() => {
       fetchPaginatedJobs(currentPage, limit, {
         search: searchTerm,
@@ -354,7 +411,7 @@ export const JobsManager = ({
       });
     }, 300);
     return () => clearTimeout(timer);
-  }, [currentPage, searchTerm, clientSearchTerm, filterStatus, filterCreatedBy, filterAssignedTo, user]);
+  }, [currentPage, searchTerm, clientSearchTerm, filterStatus, filterCreatedBy, filterAssignedTo, user, recruiterView]);
 
   // Reset to page 1 on filter change
   useEffect(() => {
@@ -413,9 +470,9 @@ export const JobsManager = ({
         <div>
           <div className="requirements-title">
             <span>Flight Deck View</span>
-            <h2 className="font-bold">Open Requirements</h2>
+            <h2 className="font-bold">{recruiterView ? "My Requirements" : "Open Requirements"}</h2>
           </div>
-          <p className="text-sm sm:text-base text-gray-600 mt-1">Manage requirement postings and openings</p>
+          <p className="text-sm sm:text-base text-gray-600 mt-1">{recruiterView ? "Review your assigned requirements and upload candidates" : "Manage requirement postings and openings"}</p>
         </div>
         {canManageJobs && (
           <button
@@ -501,6 +558,7 @@ export const JobsManager = ({
             <option value="On Hold">On Hold</option>
           </select>
 
+          {canManageJobs && <>
           <select
             value={filterCreatedBy}
             onChange={(e) => setFilterCreatedBy(e.target.value)}
@@ -522,6 +580,7 @@ export const JobsManager = ({
               <option key={`a-${u._id}`} value={u._id}>{u.name}</option>
             ))}
           </select>
+          </>}
         </div>
       </div>
 
@@ -588,10 +647,14 @@ export const JobsManager = ({
               jdFile={(job as any).jdFile}
               jdFileName={(job as any).jdFileName}
               onView={() => setSelectedJob(job as any)}
-              onEdit={() => handleEdit(job)}
-              onDelete={() => handleDelete(job._id as string)}
-              onStatusChange={(id, status) => updateJobStatus(id, status, user?._id || "")}
+              onCandidates={recruiterView ? status => navigate(candidateUrl(job._id, status || "all")) : undefined}
+              onUploadCandidate={recruiterView && job.status === "Open" ? () => navigate(`/Recruiter/upload-candidate/${job._id}`) : undefined}
+              readOnly={recruiterView}
+              onEdit={canManageJobs ? () => handleEdit(job) : undefined}
+              onDelete={canManageJobs ? () => handleDelete(job._id as string) : undefined}
+              onStatusChange={canManageJobs ? (id, status) => updateJobStatus(id, status, user?._id || "") : undefined}
               onRefresh={() => {
+                if (recruiterView) { setRefreshVersion(version => version + 1); return; }
                 fetchPaginatedJobs(currentPage, limit, {
                   search: searchTerm,
                   clientSearch: clientSearchTerm,
@@ -615,7 +678,7 @@ export const JobsManager = ({
                 { label: "Interviewed", status: "Interviewed", count: inspectedJob.interviewed },
                 { label: "Closed", status: "Joined", count: inspectedJob.joined },
               ].map(({ label, status, count }) => (
-                <Link key={status} title={status === "all" ? "View all candidates" : "View " + status + " candidates"} to={`${inspectedJob._id}/candidates`} state={{ status }}>
+                <Link key={status} title={status === "all" ? "View all candidates" : "View " + status + " candidates"} to={recruiterView ? candidateUrl(inspectedJob._id, status) : `${inspectedJob._id}/candidates`} state={{ status }}>
                   <strong>{count ?? 0}</strong>
                   <span>{label}</span>
                 </Link>
@@ -623,11 +686,11 @@ export const JobsManager = ({
             </div>
           </section>
           <div className="requirement-specifications">
-            <section className="requirement-info-panel"><h3>Recruiter Assignment &amp; Routing</h3>
+            {!recruiterView && <section className="requirement-info-panel"><h3>Recruiter Assignment &amp; Routing</h3>
               <dl><div><dt>Created By</dt><dd>{typeof inspectedJob.CreatedBy === "object" ? inspectedJob.CreatedBy?.name : "You"}</dd></div>
               <div><dt>Primary Recruiter</dt><dd>{(inspectedJob as any).leadRecruiter?.name || "Not assigned"}</dd></div>
               <div><dt>Co-Assigned</dt><dd>{((inspectedJob as any).assignedRecruiters || []).map((rec: any) => rec.name).filter(Boolean).join(", ") || "Not assigned"}</dd></div></dl>
-            </section>
+            </section>}
             <section className="requirement-info-panel"><h3>Position Specifications</h3>
               <dl><div><dt>Location Headquarters</dt><dd>{Array.isArray(inspectedJob.location) ? inspectedJob.location.map((loc: any) => loc.name).join(", ") : inspectedJob.location || "Not specified"}</dd></div>
               <div><dt>Target Positions</dt><dd>{Math.max(0, (inspectedJob.noOfPositions || 0) - (inspectedJob.joined || 0))} of {inspectedJob.noOfPositions || 0}</dd></div>
@@ -654,22 +717,23 @@ export const JobsManager = ({
       </nav>
 
       {/* No Results */}
-      {paginatedJobs.length === 0 && (
+      {!loading && paginatedJobs.length === 0 && (
         <div className="bg-white rounded-xl p-12 text-center shadow-md border border-gray-200">
           <Briefcase className="w-16 h-16 text-gray-300 mx-auto mb-4" />
           <h3 className="text-xl font-semibold text-gray-600 mb-2">
-            No requirements found
+            {myError ? "Could not load your requirements" : "No requirements found"}
           </h3>
           <p className="text-gray-500">
             {searchTerm || filterStatus !== "all"
               ? "Try adjusting your filters"
-              : "Get started by posting a new requirement"}
+              : recruiterView ? "Your assigned requirements will appear here" : "Get started by posting a new requirement"}
           </p>
         </div>
       )}
       {selectedJob && (
         <JobDetailsModal
           job={selectedJob}
+          refreshDetails={!recruiterView}
           onClose={() => setSelectedJob(null)}
         />
       )}

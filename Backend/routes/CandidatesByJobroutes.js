@@ -647,9 +647,53 @@ router.post("/", upload.single("resume"), async (req, res) => {
 });
 
 // 🟣 Get Candidates with Role-Based Access Control (Pagination & Filtering)
-router.get("/role-based-candidates", async (req, res) => {
+router.get("/:id/resume-link", require("../middleware/authMiddleware").protect, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  if (req.user.designation !== "Recruiter") {
+    return res.status(403).json({ message: "This action is available to recruiters." });
+  }
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(404).json({ message: "Resume not found." });
+  }
+
   try {
-    const { userId, designation, page, limit, search, status, client, jobTitle, stage, startDate, endDate, joinStartDate, joinEndDate, selectStartDate, selectEndDate, reporterId, recruiterId, jobStatus } = req.query;
+    const candidate = await Candidate.findOne({
+      _id: req.params.id,
+      createdBy: req.user._id,
+    }).select("resumeUrl").lean();
+
+    if (!candidate?.resumeUrl) {
+      return res.status(404).json({ message: "Resume not found." });
+    }
+
+    const url = getSignedUrl(candidate.resumeUrl);
+    if (url === candidate.resumeUrl && /^https?:\/\//i.test(url)) {
+      const host = new URL(url).hostname;
+      if (host.endsWith(".r2.cloudflarestorage.com") || host.endsWith(".amazonaws.com")) {
+        return res.status(503).json({ message: "Resume storage is unavailable. Contact your administrator." });
+      }
+    }
+    return res.json({ url });
+  } catch (error) {
+    console.error("Failed to generate recruiter resume link:", error.name);
+    return res.status(500).json({ message: "Could not open this resume." });
+  }
+});
+
+router.get("/role-based-candidates", (req, res, next) => {
+  if (req.query.requirementId !== undefined) return require("../middleware/authMiddleware").protect(req, res, next);
+  return next();
+}, async (req, res) => {
+  try {
+    const { requirementId, page, limit, search, status, client, jobTitle, stage, startDate, endDate, joinStartDate, joinEndDate, selectStartDate, selectEndDate, reporterId, recruiterId, jobStatus } = req.query;
+    if (requirementId !== undefined && (req.user?.designation !== "Recruiter" || !mongoose.isValidObjectId(requirementId))) {
+      return res.status(400).json({ success: false, message: "Invalid recruiter requirement filter." });
+    }
+    const userId = req.user?._id || req.query.userId;
+    const designation = req.user?.designation || req.query.designation;
+    if (requirementId && !await Job.exists({ _id: requirementId, assignedRecruiters: userId })) {
+      return res.status(404).json({ success: false, message: "Requirement not found." });
+    }
 
     console.log("🔍 Role-Based Candidates Request:", {
       userId, designation, page, limit, startDate, endDate, joinStartDate, joinEndDate, selectStartDate, selectEndDate, reporterId, jobStatus
@@ -689,7 +733,7 @@ router.get("/role-based-candidates", async (req, res) => {
     }
 
     // 2️⃣ Construct Match Query
-    const matchStage = {};
+    const matchStage = requirementId ? { jobId: new mongoose.Types.ObjectId(requirementId) } : {};
 
     // A. Visibility Filter (Admin sees all, others strictly by team members)
     if (lowerDesignation !== "admin") {

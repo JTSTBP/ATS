@@ -51,6 +51,7 @@ if (hasCredentials) {
     };
 
     if (hasR2Credentials) {
+        s3Config.region = 'auto';
         try {
             const endpointUrl = new URL(process.env.R2_ENDPOINT);
             s3Config.endpoint = `${endpointUrl.protocol}//${endpointUrl.hostname}`;

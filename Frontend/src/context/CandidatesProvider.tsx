@@ -77,6 +77,7 @@ type CandidateContextType = {
       status?: string;
       client?: string;
       jobTitle?: string;
+      requirementId?: string;
       stage?: string;
       startDate?: string;
       endDate?: string;
