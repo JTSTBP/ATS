@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   CalendarClock,
+  Briefcase, MapPin, Plus, Clock3, ChevronRight,
   ChevronDown,
   Linkedin,
   Check,
@@ -53,6 +54,7 @@ const CALL_OUTCOMES = [
 const FOLLOW_UP_TYPES = ["Call", "Email", "WhatsApp", "Interview Reminder", "JD Sharing", "General Follow-up", "Joining Reminder", "Custom"];
 const EMAIL_CATEGORIES = ["No Answer", "Call Back", "Job Opportunity", "JD Sharing", "Interested Candidate", "Interview Reminder", "Interview Follow-up", "Offer Follow-up", "Joining Reminder", "Custom"];
 
+const requirementTabs = ["Overview", "Candidates", "Call Tracking", "Emails", "WhatsApp", "Follow-ups", "Activity"];
 const todayDate = () => new Date().toISOString().slice(0, 10);
 const nowTime = () => new Date().toTimeString().slice(0, 5);
 const formatDate = (value?: string) => value ? new Date(value).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "-";
@@ -125,6 +127,7 @@ export default function FollowUps() {
   const requirementRequestId = useRef(0);
   const [status, setStatus] = useState("all");
   const [location, setLocation] = useState("");
+  const [tools, setTools] = useState<"report" | "email" | null>(null);
   const [showLinkedIn, setShowLinkedIn] = useState(false);
   const [summary, setSummary] = useState<any>({});
   const [modal, setModal] = useState<"" | "candidate" | "call" | "followup" | "email" | "whatsapp">("");
@@ -317,6 +320,8 @@ export default function FollowUps() {
       setCandidateDateFrom("");
       setCandidateDateTo("");
       setActiveTab(initialTab);
+      setCandidateSearch("");
+      setCandidateFilter("all");
       setSelectedCandidate(null);
       setDuplicateModalCandidate(null);
       setCandidates([]);
@@ -460,6 +465,7 @@ export default function FollowUps() {
       } else {
         toast.success(data.message || "Candidate added successfully");
       }
+      if (!editingCandidate) setActiveTab("Candidates");
       setModal("");
       resetCandidateForm();
       await refreshCurrent();
@@ -643,46 +649,56 @@ export default function FollowUps() {
     } finally { setSaving(""); }
   };
 
+  const filtered = Boolean(search || location || status !== "all");
+  const resetFilters = () => {
+    setSearch("");
+    setStatus("all");
+    setLocation("");
+    setRequirementsPage(1);
+  };
   const RequirementList = () => (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+    <div className="source-home">
+      <header className="source-head">
         <div>
-          <h1 className="text-2xl font-black tracking-tight text-slate-900">Candidate Sourcing</h1>
-          <p className="text-sm text-slate-500">Manage candidate calls, email, WhatsApp and scheduled follow-ups.</p>
+          <h1>Candidate Sourcing</h1>
+          <p>Track outreach and manage candidates by requirement.</p>
         </div>
-        <button onClick={refreshCurrent} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">
-          <RefreshCw size={16} /> Refresh
-        </button>
-      </div>
-
-      {["Admin", "Manager", "Mentor"].includes(user?.designation || "") && <FollowUpReport isAdmin={isAdmin} />}
-
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-7">
-        {[
-          ["Today's Follow-ups", summary.todays],
-          ["Overdue", summary.overdue],
-          ["Pending Calls", summary.pendingCalls],
-          ["Pending Emails", summary.pendingEmails],
-          ["Pending WhatsApp", summary.pendingWhatsApp],
-          ["Pending LinkedIn", summary.pendingLinkedIn],
-          ["Completed Today", summary.completedToday],
-        ].map(([label, value]) => (
-          label === "Pending LinkedIn" ? (
-            <button key="linkedin" type="button" aria-expanded={showLinkedIn} aria-controls="linkedin-counts"
-              onClick={() => setShowLinkedIn(v => !v)}
-              className="rounded-xl border border-blue-200 bg-white p-4 text-left shadow-sm hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-600">
-              <span className="block text-xs font-bold uppercase tracking-wide text-blue-700">Pending LinkedIn</span>
-              <span className="mt-2 flex items-center justify-between text-2xl font-black text-slate-900">
-                {value ?? '—'}<ChevronDown size={18} className={showLinkedIn ? 'rotate-180 text-blue-700' : 'text-blue-700'} />
-              </span>
+        <div className="source-tools">
+          {canAssign && <button aria-expanded={tools === 'report'} onClick={() => setTools(tools === 'report' ? null : 'report')}><CalendarClock size={16}/>Report</button>}
+          {['Mentor','Manager'].includes(user?.designation || '') && <button aria-expanded={tools === 'email'} onClick={() => setTools(tools === 'email' ? null : 'email')}><Mail size={16}/>Team email sequences</button>}
+          <button disabled={loading} onClick={refreshCurrent}><RefreshCw size={15} className={loading ? "motion-safe:animate-spin" : ""}/>Refresh</button>
+        </div>
+      </header>
+      {['Mentor','Manager'].includes(user?.designation || '') && <div hidden={tools !== 'email'}><TeamEmailSequences /></div>}
+      {tools === 'report' && canAssign && <FollowUpReport isAdmin={isAdmin} />}
+      <section className="source-pulse" aria-label="Follow-up summary">
+        <div className="source-today">
+          {[
+            {label: 'Due today', value: summary.todays, icon: CalendarClock},
+            {label: 'Overdue', value: summary.overdue, icon: Clock3},
+            {label: 'Done today', value: summary.completedToday, icon: CheckCircle},
+          ].map(({label,value,icon:Icon}) => <div key={label}>
+            <Icon size={17}/><strong>{value ?? '—'}</strong><span>{label}</span>
+          </div>)}
+        </div>
+        <div className="source-channels">
+          <h2>Pending outreach</h2>
+          <div>
+            {[
+              {label:'Calls', value:summary.pendingCalls, icon:Phone},
+              {label:'Emails', value:summary.pendingEmails, icon:Mail},
+              {label:'WhatsApp', value:summary.pendingWhatsApp, icon:MessageCircle},
+            ].map(({label,value,icon:Icon}) => <div key={label} className="source-channel">
+              <Icon size={16}/><strong>{value ?? '—'}</strong><span>{label}</span>
+            </div>)}
+            <button className="source-channel" aria-label={'Pending LinkedIn: ' + (summary.pendingLinkedIn ?? 'unavailable')}
+              aria-expanded={showLinkedIn} aria-controls="linkedin-counts" onClick={() => setShowLinkedIn(v => !v)}>
+              <Linkedin size={16}/><strong>{summary.pendingLinkedIn ?? '—'}</strong>
+              <span>LinkedIn <ChevronDown size={14} className={showLinkedIn ? "rotate-180" : ""}/></span>
             </button>
-          ) : <div key={String(label)} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <p className="text-xs font-bold uppercase tracking-wide text-slate-400">{label}</p>
-            <p className="mt-2 text-2xl font-black text-slate-900">{Number(value || 0)}</p>
           </div>
-        ))}
-      </div>
-
+        </div>
+      </section>
       <section id="linkedin-counts" hidden={!showLinkedIn} aria-label="Pending LinkedIn actions" className="rounded-xl border border-blue-100 bg-blue-50 p-4">
         {summary.linkedin ? <>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -698,62 +714,58 @@ export default function FollowUps() {
         </> : <p className="text-sm">Counts unavailable. Refresh to try again.</p>}
       </section>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="grid gap-3 md:grid-cols-[1fr_180px_180px]">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search requirement title..." aria-label="Search requirement title" className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm outline-none focus:border-blue-500" />
-          </div>
-          <select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500">
-            <option value="all">All Status</option>
-            <option value="Open">Open</option>
-            <option value="Closed">Closed</option>
-            <option value="Inactive">Inactive</option>
+      <section className="source-list" aria-label="Requirements">
+        <div className="source-filters">
+          <h2>Requirements <span>{requirementsTotal}</span></h2>
+          <label><Search size={17}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by job title" aria-label="Search requirement title" type="search"/></label>
+          <label><MapPin size={16}/><input value={location} onChange={e => setLocation(e.target.value)} placeholder="Location" aria-label="Filter by location" type="search"/></label>
+          <select aria-label="Requirement status" value={status} onChange={e => setStatus(e.target.value)}>
+            <option value="all">All statuses</option>
+            <option>Open</option><option>Closed</option><option>Inactive</option>
           </select>
-          <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Location" className="rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500" />
+          {filtered && <button className="source-clear" onClick={resetFilters}>Clear filters</button>}
         </div>
-      </div>
-
-      <div className="grid gap-4">
-        {loading ? (
-          <div className="rounded-xl bg-white p-8 text-center text-slate-500">Loading requirements...</div>
-        ) : requirements.length === 0 ? (
-          <div className="rounded-xl bg-white p-8 text-center text-slate-500">No accessible requirements found.</div>
-        ) : requirements.map((requirement) => (
-          <div key={requirement._id} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-6">
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-lg font-black text-slate-900">{requirement.title}</h2>
-                  <span className={statusBadge(requirement.status)}>{requirement.status}</span>
+        <div aria-busy={loading}>
+          {loading ? <div className="source-empty" role="status"><RefreshCw size={20} className="motion-safe:animate-spin"/>Loading requirements…</div>
+            : !requirements.length ? <div className="source-empty"><Briefcase size={24}/>
+              {filtered ? 'No matching requirements' : 'No requirements available'}
+              {filtered && <button className="source-clear" onClick={resetFilters}>Clear filters</button>}
+            </div> : requirements.map(r => {
+              const company = String(r.company || '').trim();
+              const initials = company.split(/\s+/).slice(0,2).map(word => word[0]).join('').toUpperCase();
+              const skills = (r.keySkills || []).filter(Boolean);
+              return <article key={r._id} className="source-job">
+                <div className="source-monogram" aria-hidden="true">{initials || <Briefcase size={19}/>}</div>
+                <div className="source-description">
+                  <div className="source-title">
+                    <h3><button onClick={() => openRequirement(r)}>{r.title}</button></h3>
+                    <span className={statusBadge(r.status)}>{r.status}</span>
+                  </div>
+                  <div className="source-meta">
+                    {company && <b>{company}</b>}
+                    {r.location && <span><MapPin size={13}/>{r.location}</span>}
+                    {[r.experience,r.salary,r.employmentType].filter(Boolean).map((item,i) => <span key={i}>{item}</span>)}
+                  </div>
+                  {!!skills.length && <div className="source-skills">
+                    {skills.slice(0,3).map((skill:string,i:number) => <span key={i}>{skill}</span>)}
+                    {skills.length > 3 && <button aria-label={'View all skills for ' + r.title} onClick={() => openRequirement(r)}>+{skills.length - 3} more</button>}
+                  </div>}
                 </div>
-                <p className="mt-1 text-sm font-semibold text-slate-600">{requirement.company}</p>
-                <p className="mt-2 text-sm text-slate-500">{[requirement.location, requirement.experience, requirement.salary, requirement.employmentType].filter(Boolean).join(" | ")}</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {(requirement.keySkills || []).slice(0, 8).map((skill: string) => (
-                    <span key={skill} className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{skill}</span>
-                  ))}
+                <div className="source-counts">
+                  {[
+                    ['Openings',r.noOfPositions,'Overview'],
+                    ['Candidates',r.candidateCount,'Candidates'],
+                    ['Follow-ups',r.pendingFollowUpsCount,'Follow-ups']
+                  ].map(([label,n,tab]) => <button key={tab} aria-label={'View ' + label.toLowerCase() + ' for ' + r.title}
+                    onClick={() => openRequirement(r,false,tab)}>
+                    <strong>{n ?? 0}</strong><span>{label}</span>
+                  </button>)}
                 </div>
-              </div>
-              <div className="grid grid-cols-3 gap-3 lg:min-w-[330px]">
-                <button type="button" aria-label={`View openings for ${requirement.title}`} onClick={() => openRequirement(requirement)} className="min-h-11 rounded-lg bg-slate-50 p-3 text-center hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600">
-                  <p className="text-lg font-black text-slate-900">{requirement.noOfPositions}</p>
-                  <p className="text-[11px] font-bold uppercase text-slate-400">Openings</p>
-                </button>
-                <button type="button" aria-label={`View candidates for ${requirement.title}`} onClick={() => openRequirement(requirement, false, "Candidates")} className="min-h-11 rounded-lg bg-slate-50 p-3 text-center hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600">
-                  <p className="text-lg font-black text-slate-900">{requirement.candidateCount}</p>
-                  <p className="text-[11px] font-bold uppercase text-slate-400">Candidates</p>
-                </button>
-                <button type="button" aria-label={`View follow-ups for ${requirement.title}`} onClick={() => openRequirement(requirement, false, "Follow-ups")} className="min-h-11 rounded-lg bg-amber-50 p-3 text-center hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600">
-                  <p className="text-lg font-black text-amber-700">{requirement.pendingFollowUpsCount}</p>
-                  <p className="text-[11px] font-bold uppercase text-amber-600">Pending</p>
-                </button>
-                <button onClick={() => openRequirement(requirement)} className="col-span-3 rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white hover:bg-slate-800">View Details</button>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
+                <button className="source-arrow" aria-label={'View details for ' + r.title} onClick={() => openRequirement(r)}><ChevronRight size={19}/></button>
+              </article>;
+            })}
+        </div>
+      </section>
       {!loading && requirementsTotal > 0 && <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between">
         <span>Showing {(requirementsPage - 1) * 10 + 1}–{Math.min(requirementsPage * 10, requirementsTotal)} of {requirementsTotal} requirements</span>
         <div className="flex items-center gap-2">
@@ -850,7 +862,6 @@ export default function FollowUps() {
           <label className="text-xs font-semibold text-slate-500">Added to<input type="date" value={candidateDateTo} min={candidateDateFrom || undefined} onChange={event => setCandidateDateTo(event.target.value)} className="mt-1 block rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-700" /></label>
           {(candidateDateFrom || candidateDateTo) && <button type="button" onClick={() => { setCandidateDateFrom(""); setCandidateDateTo(""); }} className="py-2 text-xs text-slate-500 hover:underline">Clear dates</button>}
         </div>
-        {activeTab === "Candidates" && <button type="button" onClick={() => { resetCandidateForm(); setModal("candidate"); }} className="followups-add-candidate bg-transparent p-0 text-sm font-semibold text-blue-600 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600">+ Add candidate</button>}
       </div>
       <div className="overflow-x-auto">
         <table role="table" className="followups-candidate-table w-full text-left text-sm">
@@ -1144,25 +1155,33 @@ export default function FollowUps() {
   };
 
   const DetailView = () => (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+    <div className="source-detail space-y-4">
+      <header className="source-head">
         <div className="flex min-w-0 items-start gap-3">
           <button aria-label="Back to requirements" onClick={() => { setSelectedRequirement(null); setRequirementDetails(null); }} className="rounded-lg p-2 hover:bg-slate-100"><ArrowLeft size={20} /></button>
           <div>
             <h1 className="break-words text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{selectedRequirement?.title}</h1>
-            <p className="text-sm text-slate-500">{selectedRequirement?.company} | {selectedRequirement?.location}</p>
+            <p className="text-sm text-slate-500">{[selectedRequirement?.company,selectedRequirement?.location].filter(Boolean).join(' · ')}</p>
           </div>
         </div>
-
-      </div>
+        <div className="source-tools">
+          <button aria-label="Refresh requirement" onClick={refreshCurrent} disabled={loading}><RefreshCw size={16}/></button>
+          {(canAssign || selectedRequirement.status === 'Open') && <button className="source-primary" onClick={() => { resetCandidateForm(); setModal("candidate"); }}><Plus size={17}/>Add candidate</button>}
+        </div>
+      </header>
 
       <LinkedInQueue key={selectedRequirement._id} requirementId={selectedRequirement._id} revision={saving} />
 
       <div className="followups-tab-bar rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
+        <label className="source-mobile-section">Section
+          <select value={activeTab} onChange={e => setActiveTab(e.target.value)}>
+            {requirementTabs.map(tab => <option key={tab} value={tab}>{tab}{tab === 'Candidates' && !loading ? ' (' + candidates.length + ')' : ''}</option>)}
+          </select>
+        </label>
         <div className="grid grid-cols-2 gap-1 sm:flex sm:flex-wrap sm:gap-1.5">
-          {["Overview", "Candidates", "Call Tracking", "Emails", "WhatsApp", "Follow-ups", "Activity"].map((tab) => (
+          {requirementTabs.map((tab) => (
             <button key={tab} onClick={() => setActiveTab(tab)} aria-current={activeTab === tab ? "page" : undefined} className={`min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors sm:text-center ${activeTab === tab ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100"}`}>
-              {tab}
+              {tab}{tab === "Candidates" && !loading && <span className="ml-2 text-xs">{candidates.length}</span>}
             </button>
           ))}
         </div>
@@ -1192,7 +1211,7 @@ export default function FollowUps() {
 
   return (
     <div className="followups-page min-w-0">
-      {['Mentor', 'Manager'].includes(user?.designation || '') && <TeamEmailSequences />}
+
       {selectedRequirement ? DetailView() : RequirementList()}
 
       {lineupCandidate && <ModalShell title={`Convert to lineup — ${lineupCandidate.name}`} onClose={() => { if (saving !== "convert-lineup") setLineupCandidate(null); }}>
