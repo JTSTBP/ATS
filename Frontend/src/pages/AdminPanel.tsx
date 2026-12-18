@@ -57,6 +57,8 @@ export default function AdminLayout() {
       roles: ["Admin", "Finance"]
     },
     { path: "/Admin/attendance", label: "Attendance", icon: ClipboardCheck, roles: ["Admin", "Finance"] },
+    ...(import.meta.env.VITE_ESIGN_ENABLED === "true" && ["Admin","Finance"].includes(user?.designation || "")
+      ? [{ path: "/Admin/esign", label: "E-Signature", icon: ClipboardCheck, roles: ["Admin","Finance"] }] : []),
     { path: "/Admin/finance", label: "Finance", icon: DollarSign, roles: ["Admin", "Finance"] },
     { path: "/Admin/statements-upload", label: "Statements Upload", icon: FileSpreadsheet, roles: ["Admin", "Finance"] },
     { path: "/Admin/return-invoices", label: "Return Invoices", icon: DollarSign, roles: ["Admin", "Finance"] },

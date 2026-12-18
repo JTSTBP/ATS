@@ -10,6 +10,7 @@ import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { lazy, Suspense } from "react";
 
+const Signing = lazy(() => import("./esign/Workspace"));
 const Login = lazy(() => import("./pages/Login"));
 
 const AdminDashboard = lazy(() => import("./components/AdminPanel/dashboard"));
@@ -121,6 +122,7 @@ function App() {
                 </ProtectedRoute>
               }
             >
+              {import.meta.env.VITE_ESIGN_ENABLED === "true" && <Route path="/Admin/esign" element={<Signing />} />}
               <Route path="/Admin/Users" element={<UserManagement />} />
 
               <Route

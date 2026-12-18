@@ -1,3 +1,4 @@
+import { useAuth } from "./AuthProvider";
 import {
   createContext,
   useContext,
@@ -376,9 +377,11 @@ export const UserProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
+  const { user: activeUser } = useAuth();
   useEffect(() => {
-    fetchUsers();
-  }, []);
+    if (activeUser?._id) void fetchUsers();
+    else { setUsers([]); setLoading(false); }
+  }, [activeUser?._id]);
 
   return (
     <UserContext.Provider

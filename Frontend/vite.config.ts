@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [
     react(),
 
-    visualizer({
+    process.env.CI !== 'true' && visualizer({
       filename: './dist/stats.html',
       open: true,
       gzipSize: true,

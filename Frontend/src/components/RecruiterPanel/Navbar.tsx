@@ -198,7 +198,18 @@ export default function Navbar({ toggleSidebar }: NavbarProps) {
     const activityDate = new Date(activity.createdAt);
     return activityDate > lastViewed;
   });
-  const unreadCount = unreadActivities.length + replyUnreadCount;
+  const [signingEvents, setSigningEvents] = useState<{doc:string;action:string;unread:boolean;at:string}[]>([]);
+  const canSign = import.meta.env.VITE_ESIGN_ENABLED === 'true' && ['Admin','Finance'].includes(user?.designation || '');
+  const inbox = import.meta.env.VITE_BACKEND_URL + '/api/esign/notifications';
+  useEffect(() => {
+    if (!canSign) return;
+    const controller = new AbortController();
+    const load = () => axios.get(inbox,{signal:controller.signal}).then(({data})=>setSigningEvents(data)).catch(()=>{});
+    void load();
+    const timer = setInterval(load, 60000);
+    return () => {clearInterval(timer); controller.abort()};
+  }, [canSign,inbox,user?._id]);
+  const unreadCount = unreadActivities.length + replyUnreadCount + (canSign ? signingEvents.filter(e=>e.unread).length : 0);
 
   return (
     <nav className="bg-white shadow-md border-b border-slate-200">
@@ -273,6 +284,15 @@ export default function Navbar({ toggleSidebar }: NavbarProps) {
                 </div>
 
                 <div className="max-h-96 overflow-y-auto">
+                  {canSign && signingEvents.length>0 && <section className="border-b p-3 text-xs">
+                    <div className="flex justify-between"><b>E-Signature</b><button onClick={async()=>{
+                      await axios.post(inbox+'/read',{});
+                      setSigningEvents(rows=>rows.map(e=>({...e,unread:false})));
+                    }}>Mark all read</button></div>
+                    {signingEvents.slice(0,5).map(e=><button key={e.doc+e.at} className="block w-full py-2 text-left" onClick={()=>{
+                      closeNotifications(); navigate('/Admin/esign?doc='+e.doc);
+                    }}>{e.unread?'● ':''}{e.action} · {new Date(e.at).toLocaleDateString()}</button>)}
+                  </section>}
                   {isRecruiter && <section aria-label="Email reply notifications" className="border-b border-slate-200">
                     <div className="flex items-center justify-between gap-2 px-4 pt-3"><h4 className="text-sm font-semibold text-slate-900">Email replies</h4><button type="button" disabled={replyBusy || !replyUnreadCount} onClick={() => void markRepliesRead()} className="min-h-9 text-xs font-semibold text-blue-700 disabled:opacity-50">Mark all read</button></div>
                     <p className="px-4 pb-2 text-xs text-slate-500">Response status only, including automatic replies. Read messages in Outlook.</p>

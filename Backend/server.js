@@ -57,13 +57,16 @@ const corsOptions = {
   allowedHeaders: [
     "Content-Type",
     "Authorization",
-    "x-auth-token",
+    "x-auth-token", "If-Match", "Idempotency-Key",
   ],
   optionsSuccessStatus: 204,
 };
 
 app.use(cors(corsOptions));
 
+if (process.env.ESIGN_ENABLED === 'true') {
+  app.use('/api/esign', require('./esign/routes').router());
+}
 app.use(express.json());
 app.use('/api/email-unsubscribe', require('./routes/EmailUnsubscriberoutes'));
 

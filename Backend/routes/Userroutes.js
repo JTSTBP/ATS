@@ -28,7 +28,21 @@ router.get('/:id/team-profile', protect, async (req, res) => {
 });
 
 // ➕ Create New User
-router.post("/", protect, async (req, res) => {
+// Only active administrators can change accounts and signing privileges.
+function publicAccount(user) {
+  const result = user.toObject ? user.toObject() : { ...user };
+  delete result.password;
+  delete result.appPassword;
+  delete result.microsoftMail;
+  return result;
+}
+
+function manageUsers(req, res, next) {
+  if (!req.user || req.user.isDisabled || req.user.designation !== 'Admin') return res.sendStatus(403);
+  next();
+}
+
+router.post("/", protect, manageUsers, async (req, res) => {
   try {
     const { name, email, designation, password, reporter, secondary_managers, isAdmin, personalEmail, phoneNumber, phone, department, joinDate, dateOfJoining, dateOfBirth, appPassword } = req.body;
 
@@ -58,7 +72,7 @@ router.post("/", protect, async (req, res) => {
     });
 
     if (req.body.reportingMentors !== undefined) await syncReportingMentors(newUser._id, req.body.reportingMentors);
-    res.status(201).json(newUser);
+    res.status(201).json(publicAccount(newUser));
   } catch (error) {
     console.error(error);
     res.status(error.status || 500).json({ message: error.status ? error.message : "Server Error" });
@@ -67,7 +81,7 @@ router.post("/", protect, async (req, res) => {
 
 // 📋 Get All Users
 // 📋 Get All Users (with Pagination & Filtering)
-router.get("/", async (req, res) => {
+router.get("/", protect, async (req, res) => {
   try {
     const { page, limit, search, role, isAdmin, reporter, disabled } = req.query;
 
@@ -121,7 +135,7 @@ router.get("/", async (req, res) => {
       const limitNum = parseInt(limit);
       const skip = (pageNum - 1) * limitNum;
 
-      const users = await User.find(query)
+      const users = await User.find(query).select("-appPassword -microsoftMail")
         .sort({ isDisabled: 1, createdAt: -1 })
         .populate("reporter", "name designation")
         .populate("secondary_managers", "name designation")
@@ -140,7 +154,7 @@ router.get("/", async (req, res) => {
     }
 
     // Default: Return All Users (Backward Compatibility)
-    const users = await User.find(query)
+    const users = await User.find(query).select("-appPassword -microsoftMail")
       .sort({ isDisabled: 1, createdAt: -1 })
       .populate("reporter", "name designation")
       .populate("secondary_managers", "name designation")
@@ -154,7 +168,7 @@ router.get("/", async (req, res) => {
   }
 });
 
-router.put("/:id", protect, async (req, res) => {
+router.put("/:id", protect, manageUsers, async (req, res) => {
   if ((req.body.joinDate !== undefined || req.body.dateOfJoining !== undefined) && req.user.designation !== 'Admin' && !req.user.isAdmin) {
     return res.status(403).json({ message: 'Only admins can change the date of joining.' });
   }
@@ -206,7 +220,7 @@ router.put("/:id", protect, async (req, res) => {
 
     await user.save();
     if (req.body.reportingMentors !== undefined) await syncReportingMentors(user._id, req.body.reportingMentors);
-    res.json(user);
+    res.json(publicAccount(user));
   } catch (err) {
     console.log(err);
     res.status(err.status || 500).json({ message: err.status ? err.message : "Server error" });
@@ -215,7 +229,7 @@ router.put("/:id", protect, async (req, res) => {
 
 
 // delete
-router.delete("/:id", async (req, res) => {
+router.delete("/:id", protect, manageUsers, async (req, res) => {
   const userId = req.params.id;
 
   try {
@@ -233,7 +247,7 @@ router.delete("/:id", async (req, res) => {
 });
 
 // 🔄 Toggle User Status (Enable/Disable)
-router.patch("/:id/toggle-status", async (req, res) => {
+router.patch("/:id/toggle-status", protect, manageUsers, async (req, res) => {
   try {
     const { disabledBy } = req.body;
     const user = await User.findById(req.params.id);

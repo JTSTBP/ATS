@@ -9,7 +9,12 @@ import { CandidateProvider } from "./context/CandidatesProvider";
 import { ClientsProvider } from "./context/ClientsProvider";
 import { SessionProvider } from "./context/SessionProvider";
 
-createRoot(document.getElementById("root")!).render(
+const root = createRoot(document.getElementById("root")!);
+if (import.meta.env.VITE_ESIGN_ENABLED === "true" && ["/sign", "/verify"].includes(location.pathname)) {
+  const link = location.hash.slice(1);
+  history.replaceState(null, "", location.pathname);
+  import("./esign/Public").then(({default: Public}) => root.render(<Public link={link} />));
+} else root.render(
   <StrictMode>
     <AuthProvider>
       <UserProvider>
