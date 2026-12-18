@@ -11,4 +11,4 @@ const schema = new mongoose.Schema({
   state: { type: String, enum: ['preparing', 'queued', 'stopped', 'failed'], default: 'preparing' },
 }, { timestamps: true });
 schema.index({ clientId: 1, email: 1 }, { unique: true });
-module.exports = mongoose.model('ClientEmailDispatch', schema);
+module.exports = require('../config/sourcingModel')('ClientEmailDispatch', schema);

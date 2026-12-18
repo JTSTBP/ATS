@@ -44,6 +44,7 @@ export default function Navbar({ toggleSidebar }: NavbarProps) {
   const [showNotifications, setShowNotifications] = useState(false);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(false);
+  const [activityError, setActivityError] = useState(false);
   const [replies, setReplies] = useState<ReplyNotification[]>([]);
   const [replyUnreadCount, setReplyUnreadCount] = useState(0);
   const [replyError, setReplyError] = useState('');
@@ -109,14 +110,15 @@ export default function Navbar({ toggleSidebar }: NavbarProps) {
 
     try {
       setLoading(true);
+      setActivityError(false);
       const response = await axios.get(
         `${API_BASE_URL}/api/activities/user/${user._id}`
       );
 
-      if (response.data.success) {
-        setActivities(response.data.activities);
-      }
+      if (!response.data.success) throw new Error("Unable to load recent activity");
+      setActivities(response.data.activities);
     } catch (error) {
+      setActivityError(true);
       console.error('Error fetching activities:', error);
     } finally {
       setLoading(false);
@@ -125,9 +127,19 @@ export default function Navbar({ toggleSidebar }: NavbarProps) {
 
   useEffect(() => { void fetchActivities(); }, [fetchActivities]);
 
-  const handleNotificationClick = (activity: Activity) => {
-    // Close the notification dropdown
+  const closeNotifications = () => {
+    const newestViewed = activities.slice(0, 20).reduce(
+      (latest, activity) => Math.max(latest, new Date(activity.createdAt).getTime()),
+      lastViewed.getTime()
+    );
+    const viewed = new Date(newestViewed);
+    setLastViewed(viewed);
+    localStorage.setItem('notificationLastViewed', viewed.toISOString());
     setShowNotifications(false);
+  };
+
+  const handleNotificationClick = (activity: Activity) => {
+    closeNotifications();
 
     // Get base path based on user designation
     const basePath = user?.designation === 'Recruiter' ? '/Recruiter' :
@@ -217,15 +229,13 @@ export default function Navbar({ toggleSidebar }: NavbarProps) {
             aria-label={`Notifications (${unreadCount} unread)`}
             aria-expanded={showNotifications}
             onClick={() => {
-              if (!showNotifications) {
-                fetchActivities(); // Refresh activities when opening
+              if (showNotifications) {
+                closeNotifications();
+              } else {
+                setShowNotifications(true);
+                void fetchActivities();
                 void fetchReplies();
-                // Mark as read immediately
-                const now = new Date();
-                setLastViewed(now);
-                localStorage.setItem('notificationLastViewed', now.toISOString());
               }
-              setShowNotifications(!showNotifications);
             }}
             className="w-10 h-10 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 hover:text-blue-600 hover:bg-blue-50 transition-colors relative"
           >
@@ -278,7 +288,12 @@ export default function Navbar({ toggleSidebar }: NavbarProps) {
                     </div>)}
                   </section>}
                   <h4 className="px-4 pt-3 text-sm font-semibold text-slate-800">Recent activity</h4>
-                  {loading ? (
+                  {activityError ? (
+                    <p role="alert" className="px-4 py-3 text-sm text-red-700">
+                      Unable to load recent activity.{' '}
+                      <button type="button" onClick={() => void fetchActivities()} className="font-semibold underline">Retry</button>
+                    </p>
+                  ) : loading ? (
                     <div className="p-8 text-center text-slate-500">
                       <p className="text-sm">Loading activities...</p>
                     </div>

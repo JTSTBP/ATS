@@ -1,7 +1,6 @@
 const shared = {
   jobs: () => import("../components/MentorPanel/pages/Jobs"),
   clients: () => import("../components/MentorPanel/pages/Clients/ClientsManager"),
-  "talent-database": () => import("../components/TalentDatabase/Index"),
   "follow-ups": () => import("../components/RecruiterPanel/FollowUps"),
 };
 

@@ -214,22 +214,22 @@ router.get("/", async (req, res) => {
 
     const query = andConditions.length > 0 ? { $and: andConditions } : {};
 
-    // Execute Query with Pagination
-    const jobs = await Job.find(query)
-      .sort({ createdAt: -1 })
-      .populate("assignedRecruiters", "name email")
-      .populate("assignedMentors", "name email")
-      .populate("leadRecruiter", "name email")
-      .populate("mentorAssignments.$*.mentorId", "name email")
-      .populate("mentorAssignments.$*.leadRecruiter", "name email")
-      .populate("mentorAssignments.$*.assignedRecruiters", "name email")
-      .populate("CreatedBy", "name email")
-      .populate("clientId", "companyName websiteUrl industry linkedinUrl companyInfo pocs logo")
-      .skip(skip)
-      .limit(limitNum)
-      .lean();
-
-    const totalJobs = await Job.countDocuments(query);
+    const [jobs, totalJobs] = await Promise.all([
+      Job.find(query)
+        .sort({ createdAt: -1 })
+        .populate("assignedRecruiters", "name email")
+        .populate("assignedMentors", "name email")
+        .populate("leadRecruiter", "name email")
+        .populate("mentorAssignments.$*.mentorId", "name email")
+        .populate("mentorAssignments.$*.leadRecruiter", "name email")
+        .populate("mentorAssignments.$*.assignedRecruiters", "name email")
+        .populate("CreatedBy", "name email")
+        .populate("clientId", "companyName websiteUrl industry linkedinUrl companyInfo pocs logo")
+        .skip(skip)
+        .limit(limitNum)
+        .lean(),
+      Job.countDocuments(query),
+    ]);
 
     // 📊 AGGREGATE STATS (New & Shortlisted Counts)
     const jobIds = jobs.map(job => job._id);

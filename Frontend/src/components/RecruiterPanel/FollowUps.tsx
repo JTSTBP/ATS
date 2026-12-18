@@ -1,3 +1,4 @@
+import { Autocomplete, TextField } from "@mui/material";
 import EmailConnection from "./EmailConnection";
 import CandidateEmailReplies from './CandidateEmailReplies';
 import TeamEmailSequences from './TeamEmailSequences';
@@ -127,6 +128,26 @@ export default function FollowUps() {
   const [selectedTemplate, setSelectedTemplate] = useState<any | null>(null);
 
   const [editingCandidate, setEditingCandidate] = useState<any>(null);
+  const canAssign = ['Admin', 'Manager', 'Mentor'].includes(user?.designation || '');
+  const [assigned, setAssigned] = useState<Recruiter | null>(null);
+  const [options, setOptions] = useState<Recruiter[]>([]);
+  const [pickerStatus, setPickerStatus] = useState('');
+  useEffect(() => {
+    if (!canAssign || editingCandidate || modal !== 'candidate' || !selectedRequirement) return;
+    const controller = new AbortController();
+    setOptions([]);
+    setAssigned(null);
+    setPickerStatus('Loading recruiters...');
+    axios.get(API_URL + '/requirements/' + selectedRequirement._id + '/recruiters', { signal: controller.signal })
+      .then(({data}) => {
+        setOptions(data);
+        setPickerStatus(data.length ? '' : 'No eligible recruiters allocated to this requirement.');
+      }).catch(() => {
+        if (!controller.signal.aborted) setPickerStatus('Could not load recruiters. Reopen this form to retry.');
+      });
+    return () => controller.abort();
+  }, [modal, selectedRequirement, editingCandidate, canAssign]);
+
   const [candidateForm, setCandidateForm] = useState<any>({
     candidateName: "",
     linkedinProfile: '',
@@ -417,6 +438,10 @@ export default function FollowUps() {
     setSaving("candidate");
     try {
       const formData = new FormData();
+      if (canAssign && !editingCandidate) {
+        if (!assigned) return void toast.error('Select an allocated recruiter');
+        formData.append('recruiterId', assigned._id);
+      }
       Object.entries(candidateForm).forEach(([key, value]: any) => {
         if (key === "resume" && value) formData.append("resume", value);
         else if (key !== "resume") formData.append(key, value || "");
@@ -1102,6 +1127,8 @@ export default function FollowUps() {
 
       </div>
 
+      <LinkedInQueue key={selectedRequirement._id} requirementId={selectedRequirement._id} revision={saving} />
+
       <div className="followups-tab-bar rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
         <div className="grid grid-cols-2 gap-1 sm:flex sm:flex-wrap sm:gap-1.5">
           {["Overview", "Candidates", "Call Tracking", "Emails", "WhatsApp", "Follow-ups", "Activity"].map((tab) => (
@@ -1163,6 +1190,12 @@ export default function FollowUps() {
           }}
         >
           <form onSubmit={event => { event.preventDefault(); void addCandidate(); }} className="grid gap-4 md:grid-cols-2">
+            {canAssign && !editingCandidate && <Autocomplete className="md:col-span-2" size="small"
+              options={options} value={assigned} onChange={(_, value) => setAssigned(value)}
+              getOptionLabel={r => r.name + ' (' + r.email + ')'}
+              noOptionsText={pickerStatus || 'No matching recruiter'}
+              renderInput={params => <TextField {...params} required label="Allocated recruiter"
+                placeholder="Search name or email" helperText={pickerStatus} />} />}
             <label className="block md:col-span-2"><span className="text-xs font-bold text-slate-600">Source{!editingCandidate || editingCandidate.contactSource ? ' *' : ' (optional)'}</span><select required={!editingCandidate || Boolean(editingCandidate.contactSource)} value={candidateForm.contactSource || ''} onChange={event => setCandidateForm({ ...candidateForm, contactSource: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500"><option value="">Select source</option>{['Shine', 'Naukri', 'LinkedIn', 'Other'].map(source => <option key={source} value={source}>{source}</option>)}</select></label>
             <p className="md:col-span-2 text-xs text-slate-500">{candidateJobBoard ? 'Email, phone number and CV/resume are required for this source.' : candidateSocial ? 'Candidate name and LinkedIn profile are required. Email, phone number and CV/resume are optional.' : 'Select the source to see which fields are required.'}</p>
             {[
@@ -1479,4 +1512,92 @@ export default function FollowUps() {
       )}
     </div>
   );
+}
+
+
+type Recruiter = { _id: string; name: string; email: string };
+const nextAction = {
+  waiting: ['Request accepted', 'accepted'],
+  accepted: ['Message sent', 'messaged'],
+  messaged: ['Follow-up sent', 'completed'],
+} as const;
+type Pending = {
+  _id: string; recruiterId: string; name: string; linkedinProfile: string;
+  linkedinStage?: keyof typeof nextAction;
+};
+type Queue = { counts: { _id: Recruiter | null; count: number }[]; rows: Pending[] };
+
+function LinkedInQueue({ revision, requirementId }: { revision: string; requirementId: string }) {
+  const [data, setData] = useState<Queue>();
+  const [owner, setOwner] = useState('');
+  const [page, setPage] = useState(1);
+  const [version, refresh] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (revision || busy) return;
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const { data } = await axios.get<Queue>(API_URL + '/linkedin', {
+          params: { requirementId, owner, page }, signal: controller.signal
+        });
+        if (controller.signal.aborted) return;
+        setData(data);
+        setFailed(false);
+        if (!data.rows.length) {
+          if (page > 1) setPage(1);
+          else if (owner) setOwner('');
+        }
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
+      }
+    }
+    void load();
+    const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 60000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [revision, requirementId, owner, page, version, busy]);
+  async function mark(row: Pending, stage: string) {
+    setBusy(true);
+    try {
+      await axios.patch(API_URL + '/candidates/' + row._id + '/linkedin', { stage, requirementId });
+      toast.success('LinkedIn progress saved');
+    } catch { toast.error('Could not update this reminder. Refreshing the list.'); }
+    finally { setBusy(false); }
+  }
+  const total = data?.counts.reduce((n, item) => n + item.count, 0) || 0;
+  const count = owner ? data?.counts.find(item => item._id?._id === owner)?.count || 0 : total;
+  return <details className="mb-4 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-slate-800">
+    <summary className="cursor-pointer font-bold text-blue-900">
+      LinkedIn reminders · {failed ? 'Unable to refresh' : data ? total + ' pending' : 'Loading...'}
+    </summary>
+    <div className="mt-3 flex flex-wrap items-center gap-3">
+      <select aria-label="Filter by recruiter" className="rounded border bg-white p-2" value={owner}
+        onChange={e => { setOwner(e.target.value); setPage(1); }}>
+        <option value="">All recruiters ({total})</option>
+        {data?.counts.map(item => item._id && <option key={item._id._id} value={item._id._id}>
+          {item._id.name} ({item.count})
+        </option>)}
+      </select>
+      <button className="font-bold text-blue-700" onClick={() => refresh(v => v + 1)}>Refresh</button>
+      <span>Confirm each step after it happens on LinkedIn. No messages are sent here.</span>
+    </div>
+    {data?.rows.map(row => {
+      const [label, stage] = nextAction[row.linkedinStage || 'waiting'];
+      return <div key={row._id} className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white p-3">
+        <div><a className="font-bold text-blue-700 underline" target="_blank" rel="noopener noreferrer"
+          href={/^https:\/\/([a-z0-9-]+\.)*linkedin\.com\//i.test(row.linkedinProfile) ? row.linkedinProfile : undefined}>{row.name || 'View profile'}</a>
+          <p className="text-xs font-semibold text-blue-800">{row.linkedinStage === 'messaged' ? 'Message sent' : row.linkedinStage === 'accepted' ? 'Request accepted' : 'Awaiting acceptance'}</p>
+          <p>{data.counts.find(item => item._id?._id === row.recruiterId)?._id?.name || 'Unknown recruiter'}</p>
+        </div>
+        <button disabled={busy || failed} className="rounded-lg bg-blue-700 px-3 py-2 font-bold text-white disabled:opacity-50"
+          onClick={() => mark(row, stage)}>Mark {label.toLowerCase()}</button>
+      </div>;
+    })}
+    {count > 10 && <div className="mt-3 flex gap-4">
+      <button disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
+      Page {page} of {Math.ceil(count / 10)}
+      <button disabled={page * 10 >= count} onClick={() => setPage(page + 1)}>Next</button>
+    </div>}
+  </details>;
 }

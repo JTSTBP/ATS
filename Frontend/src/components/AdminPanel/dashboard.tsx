@@ -1,4 +1,4 @@
-import { Users, Briefcase, CalendarCheck, UserPlus, ClipboardCheck, Clock, CheckCircle, X, Building2, Database, Mail, ArrowRight, MapPin } from "lucide-react";
+import { Users, Briefcase, CalendarCheck, UserPlus, ClipboardCheck, Clock, CheckCircle, X, Building2, Mail, ArrowRight, MapPin } from "lucide-react";
 import axios from "axios";
 import { toast } from "react-toastify";
 import { useUserContext } from "../../context/UserProvider";
@@ -72,7 +72,6 @@ export default function AdminDashboard() {
   const { user } = useAuth();
   const screenSize = useScreenSize();
   const reduceMotion = useReducedMotion();
-  const [totalSourced, setTotalSourced] = useState<number>(0);
   const [ceoReportSending, setCeoReportSending] = useState("");
 
   // Fetch data on mount
@@ -83,17 +82,6 @@ export default function AdminDashboard() {
     fetchallCandidates();
     fetchClients();
 
-    const fetchSourcedCount = async () => {
-      try {
-        const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/source-candidates`, { params: { limit: 1 } });
-        if (res.data.success) {
-          setTotalSourced(res.data.totalCount ?? 0);
-        }
-      } catch (err) {
-        console.error("Failed to fetch sourced candidates count", err);
-      }
-    };
-    fetchSourcedCount();
   }, []);
 
   const [startDate, setStartDate] = useState(() => {
@@ -334,7 +322,6 @@ export default function AdminDashboard() {
     { label: 'Positions Left', value: stats.remainingPositions, detail: 'Open positions - joined', icon: Briefcase, path: '/Admin/jobs', tone: 'neutral' },
     { label: 'Active Req.', value: stats.activeJobs, detail: 'Jobs with Open status', icon: CalendarCheck, path: '/Admin/jobs', tone: 'neutral' },
     { label: 'Candidates', value: stats.activeCandidates, detail: 'In active pipelines', icon: Users, path: '/Admin/candidates', tone: 'neutral' },
-    { label: 'Sourced', value: totalSourced, detail: 'Stage 01', icon: Database, path: '/Admin/talent-database', tone: 'neutral' },
     { label: 'New', value: stats.newCandidates, detail: 'Stage 02', icon: UserPlus, path: '/Admin/candidates', tone: 'blue' },
     { label: 'Screen', value: stats.shortlistedCandidates, detail: 'Stage 03', icon: ClipboardCheck, path: '/Admin/candidates', tone: 'amber' },
     { label: 'Interviewed', value: stats.interviewedCandidates, detail: 'Stage 04', icon: Clock, path: '/Admin/candidates', tone: 'violet' },

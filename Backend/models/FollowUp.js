@@ -28,4 +28,4 @@ const followUpSchema = new mongoose.Schema(
 followUpSchema.index({ recruiterId: 1, status: 1, dueDate: 1 });
 followUpSchema.index({ requirementId: 1, status: 1, dueDate: 1 });
 
-module.exports = mongoose.model("FollowUp", followUpSchema);
+module.exports = require('../config/sourcingModel')("FollowUp", followUpSchema);

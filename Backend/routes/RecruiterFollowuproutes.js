@@ -582,6 +582,83 @@ const getCandidateCommunicationSnapshot = async (candidateIds, scope = {}) => {
   return byCandidate;
 };
 
+
+async function sourcingTeam(user) {
+  if (user.designation === 'Admin') return null;
+  if (user.designation === 'Recruiter') return [user._id];
+  const reports = ids => User.find({ $or: [{ reporter: { $in: ids } }, { secondary_managers: { $in: ids } }] }).select('_id designation').lean();
+  const members = await reports([user._id]);
+  if (user.designation === 'Manager') {
+    const leads = members.filter(m => m.designation === 'Mentor').map(m => m._id);
+    if (leads.length) members.push(...await reports(leads));
+  }
+  return members.map(m => m._id);
+}
+
+async function allocatedRecruiters(user, job) {
+  const team = await sourcingTeam(user);
+  const allowed = team && new Set(team.map(toId));
+  const ids = (job.assignedRecruiters || []).filter(id => !allowed || allowed.has(toId(id)));
+  return User.find({ _id: { $in: ids }, designation: 'Recruiter', isDisabled: { $ne: true } })
+    .select('name email').sort({ name: 1 }).lean();
+}
+
+router.get('/requirements/:requirementId/recruiters', async (req, res, next) => {
+  try {
+    const job = await assertJobAccess(req, req.params.requirementId);
+    if (!job) return res.sendStatus(404);
+    res.json(await allocatedRecruiters(req.user, job));
+  } catch (error) { next(error); }
+});
+
+const pendingLinkedIn = async req => {
+  const team = req.followUpTeamIds || await sourcingTeam(req.user);
+  return {
+    contactSource: 'LinkedIn', status: { $nin: ['Lineup', 'Not interested', 'Wrong number'] },
+    linkedinStage: { $ne: 'completed' },
+    ...(team && { recruiterId: { $in: [...team, req.user._id].map(id => new mongoose.Types.ObjectId(toId(id))) } }),
+    ...(req.user.designation === 'Mentor' && { requirementId: { $in: req.followUpRequirementIds } }),
+  };
+};
+
+router.get('/linkedin', async (req, res, next) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const job = await assertJobAccess(req, req.query.requirementId);
+    if (!job) return res.sendStatus(404);
+    const match = { ...await pendingLinkedIn(req), requirementId: job._id };
+    const filter = isObjectId(req.query.owner) ? [{ $match: { recruiterId: new mongoose.Types.ObjectId(req.query.owner) } }] : [];
+    const [result] = await SourcedCandidate.aggregate([
+      { $match: match },
+      { $project: { name: 1, linkedinProfile: 1, linkedinStage: 1, recruiterId: 1, requirementId: 1, createdAt: 1 } },
+      { $facet: {
+        counts: [{ $group: { _id: '$recruiterId', count: { $sum: 1 } } }],
+        rows: [...filter, { $sort: { createdAt: 1, _id: 1 } }, { $skip: (page - 1) * 10 }, { $limit: 10 }]
+      } }
+    ]);
+    await User.populate(result.counts, { path: '_id', model: User, select: 'name' });
+    res.json(result);
+  } catch (error) { next(error); }
+});
+
+router.patch('/candidates/:candidateId/linkedin', async (req, res, next) => {
+  try {
+    const { stage } = req.body;
+    const previous = { accepted: 'waiting', messaged: 'accepted', completed: 'messaged' };
+    if (!Object.hasOwn(previous, stage) || typeof stage !== 'string' || !isObjectId(req.params.candidateId)) return res.sendStatus(400);
+    const job = await assertJobAccess(req, req.body.requirementId);
+    if (!job) return res.sendStatus(404);
+    const match = { ...await pendingLinkedIn(req), requirementId: job._id };
+    match._id = req.params.candidateId;
+    if (stage === 'accepted') match.$or = [{ linkedinStage: 'waiting' }, { linkedinStage: null }];
+    else match.linkedinStage = previous[stage];
+    const result = await SourcedCandidate.updateOne(match, { $set: {
+      linkedinStage: stage, linkedinUpdatedAt: new Date(), linkedinUpdatedBy: req.user._id
+    } });
+    res.sendStatus(result.modifiedCount ? 204 : 409);
+  } catch (error) { next(error); }
+});
+
 router.get("/requirements", async (req, res) => {
   try {
     const { search = "", status = "all", location = "", page = 1, limit = 10 } = req.query;
@@ -937,12 +1014,19 @@ router.post("/requirements/:requirementId/candidates", upload.single("resume"), 
       return res.status(403).json({ success: false, message: "Candidates can only be added to open requirements" });
     }
 
+    let owner = req.user;
+    if (req.user.designation !== 'Recruiter') {
+      owner = (await allocatedRecruiters(req.user, job)).find(r => toId(r) === req.body.recruiterId);
+      if (!owner) return res.status(403).json({ message: 'Choose an allocated recruiter on your team.' });
+    } else if (req.body.recruiterId && req.body.recruiterId !== toId(req.user)) {
+      return res.sendStatus(403);
+    }
     const validated = validateCandidateContact(req.body, { hasResume: Boolean(req.file) });
     if (validated.error) return res.status(400).json({ success: false, message: validated.error });
     const { name, email: cleanEmail, phoneNumber: cleanPhone, linkedinProfile, contactSource } = validated.data;
     const matchConditions = buildCandidateMatchConditions(cleanEmail, cleanPhone);
 
-    const additionBlock = await getCandidateAdditionBlock(req, job, cleanEmail, cleanPhone);
+    const additionBlock = await getCandidateAdditionBlock({ user: { _id: owner._id, designation: 'Recruiter' } }, job, cleanEmail, cleanPhone);
     if (!additionBlock.canAdd) return res.status(409).json({ success: false, ...additionBlock });
 
     const existingCandidates = matchConditions.length ? await SourcedCandidate.find({ $or: matchConditions })
@@ -957,7 +1041,7 @@ router.post("/requirements/:requirementId/candidates", upload.single("resume"), 
 
     const candidate = await SourcedCandidate.create({
       requirementId: job._id,
-      recruiterId: req.user._id,
+      recruiterId: owner._id,
       resumeFileUrl: req.file?.location || req.file?.path || null,
       name,
       email: cleanEmail,
@@ -1019,7 +1103,7 @@ router.post("/requirements/:requirementId/candidates", upload.single("resume"), 
         : "Candidate added successfully",
       isDuplicate: req.user.designation === "Recruiter" ? false : isDuplicate,
       ...(req.user.designation === "Recruiter" ? {} : { previouslyAddedBy: previousAdderName, previousProfiles: formattedPrevious }),
-      candidate: buildCandidateSummary(populatedCandidate, { isOwner: true }),
+      candidate: buildCandidateSummary(populatedCandidate, { isOwner: toId(owner) === toId(req.user) }),
     });
   } catch (error) {
     console.error("Follow-up candidate create error:", error);

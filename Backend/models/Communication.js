@@ -40,4 +40,4 @@ communicationSchema.index(
 );
 communicationSchema.index({ recruiterId: 1, replyDetectedAt: -1 });
 
-module.exports = mongoose.model("Communication", communicationSchema);
+module.exports = require('../config/sourcingModel')("Communication", communicationSchema);

@@ -16,7 +16,6 @@ import {
   FileSpreadsheet,
 
   Building2,
-  Database,
   ClipboardCheck,
   History,
   MailCheck,
@@ -66,8 +65,6 @@ export default function AdminLayout() {
     { path: "/Admin/activity", label: "Activity Logs", icon: ClipboardList, roles: ["Admin"] },
     { path: "/Admin/candidate-activity-timeline", label: "Candidate Activity Timeline", icon: History, roles: ["Admin"] },
     { path: "/Admin/ceo-daily-report-settings", label: "CEO Daily Report Settings", icon: MailCheck, roles: ["Admin"] },
-    // Talent Database
-    { path: "/Admin/talent-database", label: "Talent Database", icon: Database, roles: ["Admin", "Finance"] },
 
   ];
 

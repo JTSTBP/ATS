@@ -13,7 +13,6 @@ import { lazy, Suspense } from "react";
 const Login = lazy(() => import("./pages/Login"));
 
 const AdminDashboard = lazy(() => import("./components/AdminPanel/dashboard"));
-const TalentDatabase = lazy(() => import("./components/TalentDatabase/Index"));
 const Dashboard = lazy(() => import("./components/RecruiterPanel/Dashboard"));
 const UploadCV = lazy(() => import("./components/RecruiterPanel/UploadCV"));
 const Candidates = lazy(() => import("./components/RecruiterPanel/Candidates"));
@@ -110,7 +109,6 @@ function App() {
               <Route path="/Mentor/team" element={<TeamRecruiters />} />
               <Route path="/Mentor/upload-source-candidate" element={<UploadSourceCandidatePage />} />
               <Route path="/Mentor/upload-source-candidate/:jobId" element={<UploadSourceCandidatePage />} />
-              <Route path="/Mentor/talent-database" element={<TalentDatabase />} />
               <Route path="profile" element={<Profile />} />
             </Route>
             {/* admin */}
@@ -147,7 +145,6 @@ function App() {
               <Route path="/Admin/clients/add" element={<ClientsManager initialFormOpen={true} />} />
               <Route path="/Admin/candidates" element={<AdminCandidates />} />
               <Route path="/Admin/candidates/add" element={<AdminCandidates initialFormOpen={true} />} />
-              <Route path="/Admin/talent-database" element={<TalentDatabase />} />
               <Route path="/Admin/upload-source-candidate" element={<UploadSourceCandidatePage />} />
               <Route path="/Admin/upload-source-candidate/:jobId" element={<UploadSourceCandidatePage />} />
               <Route path="profile" element={<Profile />} />
@@ -175,7 +172,6 @@ function App() {
               <Route path="follow-ups" element={<FollowUps />} />
               <Route path="reports" element={<Reports />} />
               <Route path="leave-applications" element={<LeaveApplications />} />
-              <Route path="talent-database" element={<TalentDatabase />} />
 
               <Route path="profile" element={<Profile />} />
 
@@ -213,7 +209,6 @@ function App() {
               />
               <Route path="upload-source-candidate" element={<UploadSourceCandidatePage />} />
               <Route path="upload-source-candidate/:jobId" element={<UploadSourceCandidatePage />} />
-              <Route path="talent-database" element={<TalentDatabase />} />
               <Route path="profile" element={<Profile />} />
             </Route>
 

@@ -17,4 +17,4 @@ const communicationTemplateSchema = new mongoose.Schema(
 
 communicationTemplateSchema.index({ type: 1, category: 1, isActive: 1 });
 
-module.exports = mongoose.model("CommunicationTemplate", communicationTemplateSchema);
+module.exports = require('../config/sourcingModel')("CommunicationTemplate", communicationTemplateSchema);

@@ -3,7 +3,7 @@ import '../components/RecruiterPanel/Dashboard.css';
 import PanelOutlet from "../components/PanelOutlet";
 import Sidebar from "../components/RecruiterPanel/Sidebar";
 import Navbar from "../components/RecruiterPanel/Navbar";
-import { LayoutDashboard, Briefcase, Users, FileText, Calendar, Database, MessageSquareMore } from "lucide-react";
+import { LayoutDashboard, Briefcase, Users, FileText, Calendar, MessageSquareMore } from "lucide-react";
 
 export default function MainLayout() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -30,7 +30,6 @@ export default function MainLayout() {
     { path: "/Recruiter/follow-ups", label: "Candidate Sourcing", icon: MessageSquareMore },
     { path: "/Recruiter/reports", label: "Reports", icon: FileText },
     { path: "/Recruiter/leave-applications", label: "Leave Applications", icon: Calendar },
-    { path: "/Recruiter/talent-database", label: "Talent Database", icon: Database }
   ];
 
   return (

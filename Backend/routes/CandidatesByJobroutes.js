@@ -30,7 +30,7 @@ const getDateRangeMatch = (startDate, endDate, field = "createdAt") => {
   return { [field]: range };
 };
 
-const { candidateTabStatus, buildCandidateTabMatch } = require("../utils/candidateTabStatus");
+const { candidateListTabStatus, buildCandidateTabMatch } = require("../utils/candidateTabStatus");
 
 const buildClientFilter = (client) => {
   if (!client || client === "all") return {};
@@ -40,6 +40,51 @@ const buildClientFilter = (client) => {
   return { "client.companyName": new RegExp(client, "i") };
 };
 
+
+const candidateListLookups = [
+  {
+    $lookup: {
+      from: "jobs",
+      localField: "jobId",
+      foreignField: "_id",
+      as: "job"
+    }
+  },
+  { $unwind: { path: "$job", preserveNullAndEmptyArrays: true } },
+
+  // Lookup Client (via Job)
+  {
+    $lookup: {
+      from: "clients",
+      localField: "job.clientId",
+      foreignField: "_id",
+      as: "client"
+    }
+  },
+  { $unwind: { path: "$client", preserveNullAndEmptyArrays: true } },
+
+  // Lookup CreatedBy User
+  {
+    $lookup: {
+      from: "users",
+      localField: "createdBy",
+      foreignField: "_id",
+      as: "creator"
+    }
+  },
+  { $unwind: { path: "$creator", preserveNullAndEmptyArrays: true } },
+
+  // Lookup Creator's Reporter
+  {
+    $lookup: {
+      from: "users",
+      localField: "creator.reporter",
+      foreignField: "_id",
+      as: "reporter"
+    }
+  },
+  { $unwind: { path: "$reporter", preserveNullAndEmptyArrays: true } },
+];
 
 // Helper function to send email notification to mentor when a candidate is created
 async function sendCreateNotificationToMentor(recruiterId, candidateName, jobTitle) {
@@ -271,6 +316,18 @@ router.get("/", async (req, res) => {
 
     const createdAtDateMatch = getDateRangeMatch(startDate, endDate);
 
+    const relationalMatch = {
+      ...buildClientFilter(client),
+      ...(jobTitle && jobTitle !== "all" ? { "job.title": new RegExp("^" + jobTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", "i") } : {}),
+      ...(reporterId && reporterId !== "all" ? { "reporter._id": new mongoose.Types.ObjectId(reporterId) } : {}),
+      ...(recruiterId && recruiterId !== "all" ? { "creator._id": new mongoose.Types.ObjectId(recruiterId) } : {}),
+      ...(jobStatus && jobStatus !== "all" ? { "job.status": jobStatus } : {})
+    };
+    const hasRelationalFilters = Object.keys(relationalMatch).length > 0;
+    const filterStages = hasRelationalFilters
+      ? [...candidateListLookups, { $match: relationalMatch }]
+      : [];
+
     const pipeline = [
       ...(createdAtDateMatch ? [{ $match: createdAtDateMatch }] : []),
 
@@ -296,60 +353,7 @@ router.get("/", async (req, res) => {
       { $match: matchStage },
       { $sort: { createdAt: -1 } },
 
-      // Lookup Job
-      {
-        $lookup: {
-          from: "jobs",
-          localField: "jobId",
-          foreignField: "_id",
-          as: "job"
-        }
-      },
-      { $unwind: { path: "$job", preserveNullAndEmptyArrays: true } },
-
-      // Lookup Client (via Job)
-      {
-        $lookup: {
-          from: "clients",
-          localField: "job.clientId",
-          foreignField: "_id",
-          as: "client"
-        }
-      },
-      { $unwind: { path: "$client", preserveNullAndEmptyArrays: true } },
-
-      // Lookup CreatedBy User
-      {
-        $lookup: {
-          from: "users",
-          localField: "createdBy",
-          foreignField: "_id",
-          as: "creator"
-        }
-      },
-      { $unwind: { path: "$creator", preserveNullAndEmptyArrays: true } },
-
-      // Lookup Creator's Reporter
-      {
-        $lookup: {
-          from: "users",
-          localField: "creator.reporter",
-          foreignField: "_id",
-          as: "reporter"
-        }
-      },
-      { $unwind: { path: "$reporter", preserveNullAndEmptyArrays: true } },
-
-      // Relational Filtering (Client & Job Title)
-      {
-        $match: {
-          ...buildClientFilter(client),
-          ...(jobTitle && jobTitle !== "all" ? { "job.title": new RegExp("^" + jobTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", "i") } : {}),
-          ...(reporterId && reporterId !== "all" ? { "reporter._id": new mongoose.Types.ObjectId(reporterId) } : {}),
-          ...(recruiterId && recruiterId !== "all" ? { "creator._id": new mongoose.Types.ObjectId(recruiterId) } : {}),
-          ...(jobStatus && jobStatus !== "all" ? { "job.status": jobStatus } : {})
-        }
-      }
+      ...filterStages
     ];
 
     // If Pagination is Requested
@@ -362,6 +366,7 @@ router.get("/", async (req, res) => {
               ...statusMatch,
               { $skip: skip },
               { $limit: limitNum },
+              ...(!hasRelationalFilters ? candidateListLookups : []),
               // Project to restore original structure expected by frontend (nested objects)
               {
                 $project: {
@@ -410,7 +415,7 @@ router.get("/", async (req, res) => {
               }
             ],
             totalCount: [...statusMatch, { $count: "count" }],
-            statusCounts: [{ $group: { _id: candidateTabStatus, count: { $sum: 1 } } }]
+            statusCounts: [{ $group: { _id: candidateListTabStatus, count: { $sum: 1 } } }]
           }
         }
       ]);
@@ -788,6 +793,18 @@ router.get("/role-based-candidates", (req, res, next) => {
 
     const statusMatch = buildCandidateTabMatch(status);
 
+    const relationalMatch = {
+      ...buildClientFilter(client),
+      ...(jobTitle && jobTitle !== "all" ? { "job.title": new RegExp("^" + jobTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", "i") } : {}),
+      ...(reporterId && reporterId !== "all" ? { "reporter._id": new mongoose.Types.ObjectId(reporterId) } : {}),
+      ...(recruiterId && recruiterId !== "all" ? { "creator._id": new mongoose.Types.ObjectId(recruiterId) } : {}),
+      ...(jobStatus && jobStatus !== "all" ? { "job.status": jobStatus } : {})
+    };
+    const hasRelationalFilters = Object.keys(relationalMatch).length > 0;
+    const filterStages = hasRelationalFilters
+      ? [...candidateListLookups, { $match: relationalMatch }]
+      : [];
+
     // Aggregation Pipeline
     const pipeline = [
       // 1. Initial Match (Visibility, Status, Stage, Search on Dynamic Fields)
@@ -816,59 +833,7 @@ router.get("/role-based-candidates", (req, res, next) => {
 
       { $sort: { createdAt: -1 } },
 
-      // 2. Lookups (Required for filtering by Client/JobTitle/Reporter/JobStatus)
-      {
-        $lookup: {
-          from: "jobs",
-          localField: "jobId",
-          foreignField: "_id",
-          as: "job"
-        }
-      },
-      { $unwind: { path: "$job", preserveNullAndEmptyArrays: true } },
-
-      {
-        $lookup: {
-          from: "clients",
-          localField: "job.clientId",
-          foreignField: "_id",
-          as: "client"
-        }
-      },
-      { $unwind: { path: "$client", preserveNullAndEmptyArrays: true } },
-
-      // Lookup CreatedBy User
-      {
-        $lookup: {
-          from: "users",
-          localField: "createdBy",
-          foreignField: "_id",
-          as: "creator"
-        }
-      },
-      { $unwind: { path: "$creator", preserveNullAndEmptyArrays: true } },
-
-      // Lookup Creator's Reporter
-      {
-        $lookup: {
-          from: "users",
-          localField: "creator.reporter",
-          foreignField: "_id",
-          as: "reporter"
-        }
-      },
-      { $unwind: { path: "$reporter", preserveNullAndEmptyArrays: true } },
-
-      // 3. Secondary Match (Relational Filters)
-      {
-        $match: {
-          ...buildClientFilter(client),
-          ...(jobTitle && jobTitle !== "all" ? { "job.title": new RegExp("^" + jobTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", "i") } : {}),
-          ...(reporterId && reporterId !== "all" ? { "reporter._id": new mongoose.Types.ObjectId(reporterId) } : {}),
-          ...(recruiterId && recruiterId !== "all" ? { "creator._id": new mongoose.Types.ObjectId(recruiterId) } : {}),
-          ...(jobStatus && jobStatus !== "all" ? { "job.status": jobStatus } : {})
-        }
-      },
+      ...filterStages,
 
       // 4. Facet for Pagination
       {
@@ -877,6 +842,7 @@ router.get("/role-based-candidates", (req, res, next) => {
             ...statusMatch,
             { $skip: skip },
             { $limit: limitNum },
+            ...(!hasRelationalFilters ? candidateListLookups : []),
 
             // Re-Populate/Format fields into expected structure
             {
@@ -928,7 +894,7 @@ router.get("/role-based-candidates", (req, res, next) => {
             }
           ],
           totalCount: [...statusMatch, { $count: "count" }],
-          statusCounts: [{ $group: { _id: candidateTabStatus, count: { $sum: 1 } } }]
+          statusCounts: [{ $group: { _id: candidateListTabStatus, count: { $sum: 1 } } }]
         }
       }
     ];

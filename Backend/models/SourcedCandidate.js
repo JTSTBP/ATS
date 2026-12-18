@@ -65,6 +65,9 @@ const sourcedCandidateSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    linkedinStage: { type: String, enum: ['waiting', 'accepted', 'messaged', 'completed'], default: 'waiting' },
+    linkedinUpdatedAt: Date,
+    linkedinUpdatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     linkedinProfile: {
       type: String,
       default: null,
@@ -103,4 +106,5 @@ const sourcedCandidateSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-module.exports = mongoose.model("SourcedCandidate", sourcedCandidateSchema);
+sourcedCandidateSchema.index({ contactSource: 1, recruiterId: 1, linkedinStage: 1 });
+module.exports = require('../config/sourcingModel')("SourcedCandidate", sourcedCandidateSchema);

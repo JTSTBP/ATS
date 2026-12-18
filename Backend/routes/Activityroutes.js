@@ -2,6 +2,7 @@ const express = require("express");
 const ActivityLog = require("../models/activitylog");
 const User = require("../models/Users");
 const Candidate = require("../models/CandidatesByJob");
+const SourcedCandidate = require("../models/SourcedCandidate");
 const router = express.Router();
 
 const ACTION_OPTIONS = {
@@ -593,11 +594,22 @@ async function getTeamMemberIds(userId, userDesignation) {
     }
 }
 
+async function populateRecentActivities(activities) {
+    const sourced = activities.filter(activity => activity.targetModel === "SourceCandidate");
+    const other = activities.filter(activity => activity.targetModel !== "SourceCandidate");
+
+    await ActivityLog.populate(activities, { path: "userId", select: "name email designation" });
+    await Promise.all([
+        ActivityLog.populate(other, { path: "targetId", select: "title dynamicFields status" }),
+        ActivityLog.populate(sourced, { path: "targetId", model: SourcedCandidate, select: "name status" }),
+    ]);
+}
+
 // Get recent activity logs for a user based on their role hierarchy
 router.get("/user/:userId", async (req, res) => {
     try {
         const userId = req.params.userId;
-        const limit = parseInt(req.query.limit) || 3; // Default to 3-4 recent activities per person
+        const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 3));
 
         // Get the user to check their designation
         const user = await User.findById(userId);
@@ -621,17 +633,11 @@ router.get("/user/:userId", async (req, res) => {
                 }
             },
             {
-                $sort: { createdAt: -1 }
-            },
-            {
                 $group: {
                     _id: "$userId",
-                    activities: { $push: "$$ROOT" }
-                }
-            },
-            {
-                $project: {
-                    activities: { $slice: ["$activities", limit] }
+                    activities: {
+                        $topN: { n: limit, sortBy: { createdAt: -1, _id: -1 }, output: "$$ROOT" }
+                    }
                 }
             },
             {
@@ -649,16 +655,7 @@ router.get("/user/:userId", async (req, res) => {
         ]);
 
         // Populate the activities
-        await ActivityLog.populate(activities, [
-            {
-                path: "userId",
-                select: "name email designation"
-            },
-            {
-                path: "targetId",
-                select: "title dynamicFields status"
-            }
-        ]);
+        await populateRecentActivities(activities);
 
         res.json({ success: true, activities });
     } catch (error) {
@@ -674,21 +671,15 @@ router.get("/user/:userId", async (req, res) => {
 // Get recent activity logs for the entire organization (for admins)
 router.get("/all", async (req, res) => {
     try {
-        const limit = parseInt(req.query.limit) || 3;
+        const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 3));
 
         const activities = await ActivityLog.aggregate([
             {
-                $sort: { createdAt: -1 }
-            },
-            {
                 $group: {
                     _id: "$userId",
-                    activities: { $push: "$$ROOT" }
-                }
-            },
-            {
-                $project: {
-                    activities: { $slice: ["$activities", limit] }
+                    activities: {
+                        $topN: { n: limit, sortBy: { createdAt: -1, _id: -1 }, output: "$$ROOT" }
+                    }
                 }
             },
             {
@@ -705,16 +696,7 @@ router.get("/all", async (req, res) => {
             }
         ]);
 
-        await ActivityLog.populate(activities, [
-            {
-                path: "userId",
-                select: "name email designation"
-            },
-            {
-                path: "targetId",
-                select: "title dynamicFields status"
-            }
-        ]);
+        await populateRecentActivities(activities);
 
         res.json({ success: true, activities });
     } catch (error) {

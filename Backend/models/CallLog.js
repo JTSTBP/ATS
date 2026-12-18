@@ -38,4 +38,4 @@ const callLogSchema = new mongoose.Schema(
 callLogSchema.index({ candidateId: 1, createdAt: -1 });
 callLogSchema.index({ recruiterId: 1, callDate: -1 });
 
-module.exports = mongoose.model("CallLog", callLogSchema);
+module.exports = require('../config/sourcingModel')("CallLog", callLogSchema);

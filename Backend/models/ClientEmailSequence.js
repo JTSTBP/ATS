@@ -5,4 +5,4 @@ const schema = new mongoose.Schema({
   steps: [{ subject: { type: String, required: true }, body: { type: String, required: true } }],
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
 }, { timestamps: true });
-module.exports = mongoose.model('ClientEmailSequence', schema);
+module.exports = require('../config/sourcingModel')('ClientEmailSequence', schema);

@@ -14,7 +14,6 @@ import {
   Building2,
   UserCircle,
   Upload,
-  Database,
 } from "lucide-react";
 
 export default function MentorLayout() {
@@ -51,7 +50,6 @@ export default function MentorLayout() {
     { path: "/Mentor/follow-ups", label: "Candidate Sourcing", icon: MessageSquareMore },
     { path: "/Mentor/activity", label: "Activity Log", icon: Activity },
     { path: "/Mentor/team", label: "Team", icon: Users },
-    { path: "/Mentor/talent-database", label: "Talent Database", icon: Database },
   ];
 
   return (
