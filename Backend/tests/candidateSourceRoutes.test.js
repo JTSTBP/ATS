@@ -10,8 +10,12 @@ function load() {
   let candidate;
   const job = { assignedRecruiters: ['team','outside'], _id: 'job', status: 'Open' };
   const chain = value => ({ populate() { return this; }, select() { return this; }, sort() { return this; }, lean: async () => value });
-  const router = { use() {}, get() {}, delete() {}, post(route, ...args) { handlers['POST ' + route] = args.at(-1); }, patch(route, ...args) { handlers['PATCH ' + route] = args.at(-1); } };
+  const router = { use() {}, get(route, handler) { handlers["GET " + route] = handler; }, delete() {}, post(route, ...args) { handlers['POST ' + route] = args.at(-1); }, patch(route, ...args) { handlers['PATCH ' + route] = args.at(-1); } };
   const source = {
+    aggregate: async pipeline => {
+      changes.push(pipeline);
+      return [{ _id: 'waiting', count: 3 }, { _id: 'accepted', count: 2 }, { _id: 'messaged', count: 1 }];
+    },
     updateOne: async (query, update) => { changes.push({ query, update }); return { modifiedCount: 1 }; },
     exists: async () => false,
     find: query => { assert.ok(query.$or.length); return chain([]); },
@@ -22,11 +26,12 @@ function load() {
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../routes/RecruiterFollowuproutes.js'), 'utf8'), { module: { exports: {} }, console, Date, require(name) {
     if (name === 'express') return { Router: () => router };
-    if (name === 'mongoose') return { Types: { ObjectId: { isValid: () => true } } };
+    if (name === 'mongoose') return { Types: { ObjectId: class { constructor(id) { this.id = id; } static isValid() { return true; } } } };
     if (name === '../middleware/upload') return { single: () => () => {} };
     if (name === '../models/Users') return { find: query => chain(query._id ? query._id.$in.map(_id => ({ _id })) : [{ _id: 'team' }]) };
     if (name === '../models/Jobs') return { findOne: () => chain(job) };
     if (name === '../models/CandidatesByJob') return { find: () => chain([]) };
+    if (name === '../models/FollowUp') return { countDocuments: async () => 0, updateMany: async () => {} };
     if (name === '../models/SourcedCandidate') return source;
     if (name === '../models/Communication') return { updateMany: async (query, update) => changes.push({ query, update }) };
     if (name === '../services/candidateContact') return { validateCandidateContact };
@@ -108,4 +113,15 @@ test('LinkedIn updates require the previous stage and record the actor', async (
   assert.equal(app.changes[1].query.linkedinStage, 'accepted');
   assert.equal(app.changes[2].query.linkedinStage, 'messaged');
   assert.equal(app.changes[2].update.$set.linkedinUpdatedBy, 'recruiter');
+});
+
+test('summary counts only pending LinkedIn steps for the current recruiter', async () => {
+  const app = load(), res = response();
+  await app.handlers['GET /summary'](request({}), res);
+  assert.equal(res.body.summary.pendingLinkedIn, 6);
+  assert.equal(res.body.summary.linkedin.accepted, 2);
+  const match = app.changes[0][0].$match;
+  assert.equal(match.contactSource, 'LinkedIn');
+  assert.equal(match.linkedinStage.$ne, 'completed');
+  assert.ok(match.recruiterId.$in.every(id => id.id === 'recruiter'));
 });

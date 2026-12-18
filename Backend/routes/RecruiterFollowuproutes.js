@@ -794,16 +794,25 @@ router.get("/summary", async (req, res) => {
     end.setHours(23, 59, 59, 999);
     const now = new Date();
     const base = ownerScope(req);
-    const [todays, overdue, pendingCalls, pendingEmails, pendingWhatsApp, completedToday] = await Promise.all([
+    const [todays, overdue, pendingCalls, pendingEmails, pendingWhatsApp, completedToday, stages] = await Promise.all([
       FollowUp.countDocuments({ ...base, dueDate: { $gte: start, $lte: end }, status: "Pending" }),
       FollowUp.countDocuments({ ...base, dueDate: { $lt: start }, status: "Pending" }),
       FollowUp.countDocuments({ ...base, type: "Call", status: "Pending" }),
       FollowUp.countDocuments({ ...base, type: "Email", status: "Pending" }),
       FollowUp.countDocuments({ ...base, type: "WhatsApp", status: "Pending" }),
       FollowUp.countDocuments({ ...base, completedAt: { $gte: start, $lte: end }, status: "Completed" }),
+      pendingLinkedIn(req).then(match => SourcedCandidate.aggregate([
+        { $match: match },
+        { $group: { _id: { $ifNull: ['$linkedinStage', 'waiting'] }, count: { $sum: 1 } } }
+      ])),
     ]);
+    const linkedin = { waiting: 0, accepted: 0, messaged: 0 };
+    for (const stage of stages) {
+      if (Object.hasOwn(linkedin, stage._id)) linkedin[stage._id] = stage.count;
+    }
+    const pendingLinkedInCount = linkedin.waiting + linkedin.accepted + linkedin.messaged;
     await FollowUp.updateMany({ ...base, dueDate: { $lt: now }, status: "Pending" }, { $set: { status: "Overdue" } });
-    res.json({ success: true, summary: { todays, overdue, pendingCalls, pendingEmails, pendingWhatsApp, completedToday } });
+    res.json({ success: true, summary: { todays, overdue, pendingCalls, pendingEmails, pendingWhatsApp, completedToday, linkedin, pendingLinkedIn: pendingLinkedInCount } });
   } catch (error) {
     res.status(500).json({ success: false, message: "Failed to load summary" });
   }

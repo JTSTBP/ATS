@@ -12,6 +12,9 @@ import {
   AlertTriangle,
   ArrowLeft,
   CalendarClock,
+  ChevronDown,
+  Linkedin,
+  Check,
   CheckCircle,
   Copy,
   ExternalLink,
@@ -122,6 +125,7 @@ export default function FollowUps() {
   const requirementRequestId = useRef(0);
   const [status, setStatus] = useState("all");
   const [location, setLocation] = useState("");
+  const [showLinkedIn, setShowLinkedIn] = useState(false);
   const [summary, setSummary] = useState<any>({});
   const [modal, setModal] = useState<"" | "candidate" | "call" | "followup" | "email" | "whatsapp">("");
   const [templates, setTemplates] = useState<any[]>([]);
@@ -284,8 +288,8 @@ export default function FollowUps() {
   };
 
   useEffect(() => {
-    loadSummary();
-  }, []);
+    if (!selectedRequirement) void loadSummary();
+  }, [selectedRequirement]);
 
   useEffect(() => {
     setRequirementsPage(1);
@@ -653,21 +657,46 @@ export default function FollowUps() {
 
       {["Admin", "Manager", "Mentor"].includes(user?.designation || "") && <FollowUpReport isAdmin={isAdmin} />}
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-7">
         {[
           ["Today's Follow-ups", summary.todays],
           ["Overdue", summary.overdue],
           ["Pending Calls", summary.pendingCalls],
           ["Pending Emails", summary.pendingEmails],
           ["Pending WhatsApp", summary.pendingWhatsApp],
+          ["Pending LinkedIn", summary.pendingLinkedIn],
           ["Completed Today", summary.completedToday],
         ].map(([label, value]) => (
-          <div key={String(label)} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          label === "Pending LinkedIn" ? (
+            <button key="linkedin" type="button" aria-expanded={showLinkedIn} aria-controls="linkedin-counts"
+              onClick={() => setShowLinkedIn(v => !v)}
+              className="rounded-xl border border-blue-200 bg-white p-4 text-left shadow-sm hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-600">
+              <span className="block text-xs font-bold uppercase tracking-wide text-blue-700">Pending LinkedIn</span>
+              <span className="mt-2 flex items-center justify-between text-2xl font-black text-slate-900">
+                {value ?? '—'}<ChevronDown size={18} className={showLinkedIn ? 'rotate-180 text-blue-700' : 'text-blue-700'} />
+              </span>
+            </button>
+          ) : <div key={String(label)} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <p className="text-xs font-bold uppercase tracking-wide text-slate-400">{label}</p>
             <p className="mt-2 text-2xl font-black text-slate-900">{Number(value || 0)}</p>
           </div>
         ))}
       </div>
+
+      <section id="linkedin-counts" hidden={!showLinkedIn} aria-label="Pending LinkedIn actions" className="rounded-xl border border-blue-100 bg-blue-50 p-4">
+        {summary.linkedin ? <>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {[
+              [summary.linkedin.waiting, "Check acceptance"],
+              [summary.linkedin.accepted, "Send first message"],
+              [summary.linkedin.messaged, "Send follow-up"],
+            ].map(([count, action]) => <div key={action} className="flex items-center gap-3 text-sm font-semibold text-slate-700">
+              <span className="min-w-9 rounded-lg bg-white px-2 py-1 text-center text-lg font-bold text-blue-800">{count}</span>{action}
+            </div>)}
+          </div>
+          <p className="mt-3 text-xs text-slate-600">Open a requirement below to review its LinkedIn reminders.</p>
+        </> : <p className="text-sm">Counts unavailable. Refresh to try again.</p>}
+      </section>
 
       <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="grid gap-3 md:grid-cols-[1fr_180px_180px]">
@@ -1529,13 +1558,17 @@ type Queue = { counts: { _id: Recruiter | null; count: number }[]; rows: Pending
 
 function LinkedInQueue({ revision, requirementId }: { revision: string; requirementId: string }) {
   const [data, setData] = useState<Queue>();
+  const [open, setOpen] = useState(false);
+  const [savingId, setSavingId] = useState('');
+  const [loading, setLoading] = useState(true);
   const [owner, setOwner] = useState('');
   const [page, setPage] = useState(1);
   const [version, refresh] = useState(0);
   const [failed, setFailed] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const busy = Boolean(savingId);
   useEffect(() => {
     if (revision || busy) return;
+    setLoading(true);
     const controller = new AbortController();
     async function load() {
       try {
@@ -1551,6 +1584,8 @@ function LinkedInQueue({ revision, requirementId }: { revision: string; requirem
         }
       } catch {
         if (!controller.signal.aborted) setFailed(true);
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
     void load();
@@ -1558,46 +1593,77 @@ function LinkedInQueue({ revision, requirementId }: { revision: string; requirem
     return () => { controller.abort(); window.clearInterval(timer); };
   }, [revision, requirementId, owner, page, version, busy]);
   async function mark(row: Pending, stage: string) {
-    setBusy(true);
+    setSavingId(row._id);
     try {
       await axios.patch(API_URL + '/candidates/' + row._id + '/linkedin', { stage, requirementId });
-      toast.success('LinkedIn progress saved');
+      toast.success(stage === 'completed' ? 'Follow-up recorded. Reminder complete.' : 'Step saved for ' + row.name);
     } catch { toast.error('Could not update this reminder. Refreshing the list.'); }
-    finally { setBusy(false); }
+    finally { setLoading(true); setSavingId(''); }
   }
   const total = data?.counts.reduce((n, item) => n + item.count, 0) || 0;
   const count = owner ? data?.counts.find(item => item._id?._id === owner)?.count || 0 : total;
-  return <details className="mb-4 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-slate-800">
-    <summary className="cursor-pointer font-bold text-blue-900">
-      LinkedIn reminders · {failed ? 'Unable to refresh' : data ? total + ' pending' : 'Loading...'}
-    </summary>
-    <div className="mt-3 flex flex-wrap items-center gap-3">
-      <select aria-label="Filter by recruiter" className="rounded border bg-white p-2" value={owner}
-        onChange={e => { setOwner(e.target.value); setPage(1); }}>
-        <option value="">All recruiters ({total})</option>
-        {data?.counts.map(item => item._id && <option key={item._id._id} value={item._id._id}>
-          {item._id.name} ({item.count})
-        </option>)}
-      </select>
-      <button className="font-bold text-blue-700" onClick={() => refresh(v => v + 1)}>Refresh</button>
-      <span>Confirm each step after it happens on LinkedIn. No messages are sent here.</span>
+  const locked = busy || loading;
+  return <section className="overflow-hidden rounded-xl border border-slate-200 bg-white text-sm text-slate-800 shadow-sm">
+    <button type="button" aria-expanded={open} aria-controls="linkedin-queue" onClick={() => setOpen(v => !v)}
+      className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600">
+      <span className="rounded-lg bg-blue-50 p-2 text-blue-700"><Linkedin size={19} /></span>
+      <span className="flex flex-1 flex-wrap items-center gap-2 font-bold">
+        LinkedIn reminders
+        <span aria-live="polite" className="rounded-full bg-blue-50 px-2.5 py-1 text-xs text-blue-800">
+          {failed ? 'Refresh needed' : !data ? 'Loading…' : total ? total + ' pending' : 'All caught up'}
+        </span>
+      </span>
+      <span className="hidden text-xs font-semibold text-blue-700 sm:inline">{open ? 'Hide' : 'Review'}</span>
+      <ChevronDown size={18} className={open ? 'rotate-180' : ''} />
+    </button>
+    <div id="linkedin-queue" hidden={!open}>
+      <div className="flex flex-wrap items-center gap-3 border-y border-slate-100 bg-slate-50 px-4 py-3">
+        <p className="min-w-0 flex-auto text-xs leading-5 text-slate-600">Open the profile in LinkedIn, then tick the step you completed. This won’t send a message.</p>
+        {(owner || (data?.counts.length || 0) > 1) && <select aria-label="Filter by recruiter" disabled={locked}
+          className="max-w-full rounded-lg border border-slate-200 bg-white p-2 text-xs" value={owner}
+          onChange={e => { setOwner(e.target.value); setPage(1); }}>
+          <option value="">All recruiters ({total})</option>
+          {data?.counts.map(item => item._id && <option key={item._id._id} value={item._id._id}>{item._id.name} ({item.count})</option>)}
+        </select>}
+        <button type="button" disabled={locked} className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:underline"
+          onClick={() => refresh(v => v + 1)}><RefreshCw size={14} /> Refresh</button>
+      </div>
+      {failed ? <p role="alert" className="p-4 text-red-700">Couldn’t load reminders. Try Refresh.</p>
+        : !data ? <p className="p-4">Loading reminders…</p>
+        : !total ? <p className="flex items-center gap-2 p-4 text-emerald-800"><CheckCircle size={18} /> No pending LinkedIn actions for this requirement.</p>
+        : <ul className="divide-y divide-slate-100" aria-busy={locked}>
+          {data.rows.map(row => {
+            const current = row.linkedinStage || 'waiting';
+            const [label, stage] = nextAction[current];
+            const task = { waiting: 'Check acceptance', accepted: 'Send first message', messaged: 'Send follow-up' }[current];
+            const recruiter = data.counts.find(item => item._id?._id === row.recruiterId)?._id?.name;
+            const valid = /^https:\/\/([a-z0-9-]+\.)*linkedin\.com\//i.test(row.linkedinProfile);
+            return <li key={row._id} className="grid items-center gap-3 px-4 py-4 hover:bg-slate-50 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+              <div className="min-w-0">
+                <p className="break-words font-bold text-slate-900">{row.name || 'LinkedIn candidate'}</p>
+                {recruiter && <p className="mt-0.5 text-xs text-slate-500">Recruiter · {recruiter}</p>}
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="flex gap-1" aria-hidden="true">{['waiting','accepted','messaged'].map((step,index) =>
+                  <span key={step} className={'h-1.5 w-3 rounded-full ' + (index <= ['waiting','accepted','messaged'].indexOf(current) ? 'bg-blue-600' : 'bg-slate-200')} />)}</span>
+                <span className="text-xs font-semibold text-slate-700">{task}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {valid ? <a href={row.linkedinProfile} target="_blank" rel="noopener noreferrer" aria-label={'Open LinkedIn profile for ' + row.name}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 text-xs font-bold text-blue-700 hover:bg-blue-50">
+                  Open profile <ExternalLink size={14} /></a> : <span className="text-xs text-amber-800">Profile unavailable</span>}
+                <button type="button" disabled={locked} aria-label={'Mark ' + label.toLowerCase() + ' for ' + row.name}
+                  className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-3 text-xs font-bold text-white hover:bg-blue-800 md:min-w-40"
+                  onClick={() => mark(row, stage)}><Check size={15} />{savingId === row._id ? 'Saving…' : label}</button>
+              </div>
+            </li>;
+          })}
+        </ul>}
+      {count > 10 && <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-xs">
+        <button disabled={locked || page === 1} className="font-bold text-blue-700" onClick={() => setPage(page - 1)}>Previous</button>
+        Page {page} of {Math.ceil(count / 10)}
+        <button disabled={locked || page * 10 >= count} className="font-bold text-blue-700" onClick={() => setPage(page + 1)}>Next</button>
+      </div>}
     </div>
-    {data?.rows.map(row => {
-      const [label, stage] = nextAction[row.linkedinStage || 'waiting'];
-      return <div key={row._id} className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white p-3">
-        <div><a className="font-bold text-blue-700 underline" target="_blank" rel="noopener noreferrer"
-          href={/^https:\/\/([a-z0-9-]+\.)*linkedin\.com\//i.test(row.linkedinProfile) ? row.linkedinProfile : undefined}>{row.name || 'View profile'}</a>
-          <p className="text-xs font-semibold text-blue-800">{row.linkedinStage === 'messaged' ? 'Message sent' : row.linkedinStage === 'accepted' ? 'Request accepted' : 'Awaiting acceptance'}</p>
-          <p>{data.counts.find(item => item._id?._id === row.recruiterId)?._id?.name || 'Unknown recruiter'}</p>
-        </div>
-        <button disabled={busy || failed} className="rounded-lg bg-blue-700 px-3 py-2 font-bold text-white disabled:opacity-50"
-          onClick={() => mark(row, stage)}>Mark {label.toLowerCase()}</button>
-      </div>;
-    })}
-    {count > 10 && <div className="mt-3 flex gap-4">
-      <button disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
-      Page {page} of {Math.ceil(count / 10)}
-      <button disabled={page * 10 >= count} onClick={() => setPage(page + 1)}>Next</button>
-    </div>}
-  </details>;
+  </section>;
 }
