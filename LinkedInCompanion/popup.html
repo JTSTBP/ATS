@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Jobs Territory</title>
+<link rel="stylesheet" href="popup.css">
+<header><img src="logo.png" alt="Jobs Territory" width="76" height="48"><div><strong>Candidate Sourcing</strong><div id="actor">Jobs Territory</div></div><a href="http://localhost:5174/" target="_blank" rel="noopener">Open ATS &#8599;</a></header>
+<main>
+<p id="profile"></p>
+<p role="status" id="status">Checking profile...</p>
+<div id="matches"></div>
+<details id="addPanel" hidden><summary>Add to a requirement</summary>
+<form>
+<label>Candidate name<input id="name" required maxlength="120" autocomplete="off"></label>
+<label>Email address (optional)<input id="email" type="email" maxlength="254" autocomplete="off" placeholder="Enter email if available" pattern="[^@ ]+@[^@ ]+[.][^@ ]+" title="Enter a complete email address"></label>
+<label>Mobile (optional)<input type="tel" id="phone" maxlength="24" autocomplete="off" placeholder="+91 00000 00000"></label>
+<label>Current company<input id="currentCompany" maxlength="160"></label>
+<div class="pair">
+<label>Designation<input id="designation" maxlength="160"></label>
+<label>Location<input id="location" maxlength="160"></label>
+</div>
+<label>Recruiter notes<textarea id="recruiterNotes" rows="2" maxlength="2000" placeholder="Internal notes for your team"></textarea></label>
+<label>Find an open requirement<input type="search" id="search" placeholder="Search by job title"></label>
+<label>Requirement<select id="job" required></select></label>
+<label id="ownerLabel" hidden>Allocated recruiter<select id="owner"></select></label>
+<button id="saveOnly" class="secondary">Save candidate only</button>
+<button id="save">Save &amp; record request sent</button>
+</form>
+</details>
+<footer>Confirm actions you already took on LinkedIn. Nothing is sent to the candidate.</footer>
+</main>
+<script src="popup.js"></script>
+</html>
