@@ -1,4 +1,5 @@
 import { Autocomplete, TextField } from "@mui/material";
+import CompanionDownload from "./CompanionDownload";
 import EmailConnection from "./EmailConnection";
 import CandidateEmailReplies from './CandidateEmailReplies';
 import TeamEmailSequences from './TeamEmailSequences';
@@ -128,6 +129,7 @@ export default function FollowUps() {
   const [status, setStatus] = useState("all");
   const [location, setLocation] = useState("");
   const [tools, setTools] = useState<"report" | "email" | null>(null);
+  const [linkedStage, setLinkedStage] = useState<keyof typeof nextAction>();
   const [showLinkedIn, setShowLinkedIn] = useState(false);
   const [summary, setSummary] = useState<any>({});
   const [modal, setModal] = useState<"" | "candidate" | "call" | "followup" | "email" | "whatsapp">("");
@@ -664,6 +666,7 @@ export default function FollowUps() {
           <p>Track outreach and manage candidates by requirement.</p>
         </div>
         <div className="source-tools">
+          <CompanionDownload />
           {canAssign && <button aria-expanded={tools === 'report'} onClick={() => setTools(tools === 'report' ? null : 'report')}><CalendarClock size={16}/>Report</button>}
           {['Mentor','Manager'].includes(user?.designation || '') && <button aria-expanded={tools === 'email'} onClick={() => setTools(tools === 'email' ? null : 'email')}><Mail size={16}/>Team email sequences</button>}
           <button disabled={loading} onClick={refreshCurrent}><RefreshCw size={15} className={loading ? "motion-safe:animate-spin" : ""}/>Refresh</button>
@@ -702,15 +705,18 @@ export default function FollowUps() {
       <section id="linkedin-counts" hidden={!showLinkedIn} aria-label="Pending LinkedIn actions" className="rounded-xl border border-blue-100 bg-blue-50 p-4">
         {summary.linkedin ? <>
           <div className="grid gap-3 sm:grid-cols-3">
-            {[
-              [summary.linkedin.waiting, "Check acceptance"],
-              [summary.linkedin.accepted, "Send first message"],
-              [summary.linkedin.messaged, "Send follow-up"],
-            ].map(([count, action]) => <div key={action} className="flex items-center gap-3 text-sm font-semibold text-slate-700">
-              <span className="min-w-9 rounded-lg bg-white px-2 py-1 text-center text-lg font-bold text-blue-800">{count}</span>{action}
-            </div>)}
+            {(['waiting', 'accepted', 'messaged'] as const).map(stage =>
+              <button type="button" key={stage} aria-expanded={linkedStage === stage}
+                onClick={() => setLinkedStage(current => current === stage ? undefined : stage)}
+                className="flex items-center gap-3 rounded-lg p-2 text-left text-sm font-semibold text-slate-700 hover:bg-blue-100 focus-visible:ring-2 focus-visible:ring-blue-700 aria-expanded:bg-blue-100">
+                <span className="min-w-9 rounded-lg bg-white px-2 py-1 text-center text-lg font-bold text-blue-800">{summary.linkedin[stage]}</span>
+                {stageLabels[stage]}<ChevronDown size={15} className={linkedStage === stage ? 'ml-auto rotate-180' : 'ml-auto'} />
+              </button>)}
           </div>
-          <p className="mt-3 text-xs text-slate-600">Open a requirement below to review its LinkedIn reminders.</p>
+          {showLinkedIn && <AcceptanceReport summary={summary} />}
+          {linkedStage && showLinkedIn && <div className="mt-3">
+            <LinkedInQueue key={linkedStage} stageFilter={linkedStage} revision="" onSaved={loadSummary} />
+          </div>}
         </> : <p className="text-sm">Counts unavailable. Refresh to try again.</p>}
       </section>
 
@@ -899,6 +905,16 @@ export default function FollowUps() {
                         Resume <ExternalLink size={10} />
                       </a>
                     )}
+                  </div>
+                  <div className="mt-1 whitespace-normal text-xs text-slate-600">
+                    {[candidate.designation, candidate.currentCompany, candidate.location].filter(Boolean).join(' · ')}
+                    {candidate.linkedinStage === 'saved' && <p>Saved · No request sent</p>}
+                    {candidate.linkedinSnoozedUntil && Date.parse(candidate.linkedinSnoozedUntil) > Date.now() &&
+                      <p>Snoozed until {new Date(candidate.linkedinSnoozedUntil).toLocaleString()}</p>}
+                    {candidate.recruiterNotes && <details className="mt-1 max-w-xs">
+                      <summary className="cursor-pointer text-blue-700">Recruiter notes</summary>
+                      <p className="whitespace-pre-wrap break-words">{candidate.recruiterNotes}</p>
+                    </details>}
                   </div>
                   {candidate.isDuplicate && showDuplicateDetails && (
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -1165,6 +1181,7 @@ export default function FollowUps() {
           </div>
         </div>
         <div className="source-tools">
+          <CompanionDownload />
           <button aria-label="Refresh requirement" onClick={refreshCurrent} disabled={loading}><RefreshCw size={16}/></button>
           {(canAssign || selectedRequirement.status === 'Open') && <button className="source-primary" onClick={() => { resetCandidateForm(); setModal("candidate"); }}><Plus size={17}/>Add candidate</button>}
         </div>
@@ -1564,20 +1581,58 @@ export default function FollowUps() {
 
 
 type Recruiter = { _id: string; name: string; email: string };
+type Acceptance = { _id: Recruiter | null; sent: number; accepted: number; rate: number };
+function AcceptanceReport({ summary }: { summary: unknown }) {
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<Acceptance[]>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    setFailed(false);
+    setRows(undefined);
+    axios.get<Acceptance[]>(API_URL + '/linkedin/acceptance', { signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) setRows(data); })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [open, summary]);
+  return <div className="mt-3 rounded-xl border border-blue-100 bg-white p-3 text-sm">
+    <button type="button" className="flex w-full items-center justify-between font-semibold text-blue-800"
+      aria-expanded={open} onClick={() => setOpen(value => !value)}>
+      Acceptance by recruiter <ChevronDown size={16} className={open ? 'rotate-180' : ''} />
+    </button>
+    {open && <div className="mt-2 overflow-auto">
+      <p className="mb-2 text-xs text-slate-600">All time · Accepted ÷ confirmed requests sent per candidate record. Excludes saved-only and older unconfirmed requests.</p>
+      {failed ? <p role="alert">Unable to load. Close and reopen to retry.</p> : !rows ? 'Loading…' :
+        !rows.length ? 'No confirmed requests yet.' :
+        <table className="w-full text-right text-sm"><thead><tr><th className="text-left">Recruiter</th><th>Sent</th><th>Accepted</th><th>Rate</th></tr></thead>
+          <tbody>{rows.map((row, i) => <tr key={row._id?._id || i} className="border-t">
+            <td className="py-2 text-left">{row._id?.name || 'Former recruiter'}</td><td>{row.sent}</td>
+            <td>{row.accepted}</td><td className="font-bold text-blue-800">{row.rate}%</td></tr>)}</tbody>
+        </table>}
+    </div>}
+  </div>;
+}
+
+const stageLabels = { waiting: 'Check acceptance', accepted: 'Send first message', messaged: 'Send follow-up' };
 const nextAction = {
   waiting: ['Request accepted', 'accepted'],
   accepted: ['Message sent', 'messaged'],
   messaged: ['Follow-up sent', 'completed'],
 } as const;
 type Pending = {
+  requirementId: string; requirementTitle?: string;
   _id: string; recruiterId: string; name: string; linkedinProfile: string;
   linkedinStage?: keyof typeof nextAction;
+  linkedinDueAt?: string; linkedinFollowedUpAt?: string;
 };
 type Queue = { counts: { _id: Recruiter | null; count: number }[]; rows: Pending[] };
 
-function LinkedInQueue({ revision, requirementId }: { revision: string; requirementId: string }) {
+function LinkedInQueue({ revision, requirementId, stageFilter, onSaved }: {
+  revision: string; requirementId?: string; stageFilter?: keyof typeof nextAction; onSaved?: () => Promise<void>;
+}) {
   const [data, setData] = useState<Queue>();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(stageFilter));
   const [savingId, setSavingId] = useState('');
   const [loading, setLoading] = useState(true);
   const [owner, setOwner] = useState('');
@@ -1592,7 +1647,7 @@ function LinkedInQueue({ revision, requirementId }: { revision: string; requirem
     async function load() {
       try {
         const { data } = await axios.get<Queue>(API_URL + '/linkedin', {
-          params: { requirementId, owner, page }, signal: controller.signal
+          params: { requirementId, stage: stageFilter, owner, page }, signal: controller.signal
         });
         if (controller.signal.aborted) return;
         setData(data);
@@ -1610,12 +1665,13 @@ function LinkedInQueue({ revision, requirementId }: { revision: string; requirem
     void load();
     const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 60000);
     return () => { controller.abort(); window.clearInterval(timer); };
-  }, [revision, requirementId, owner, page, version, busy]);
-  async function mark(row: Pending, stage: string) {
+  }, [revision, requirementId, stageFilter, owner, page, version, busy]);
+  async function mark(row: Pending, stage: string, days?: number) {
     setSavingId(row._id);
     try {
-      await axios.patch(API_URL + '/candidates/' + row._id + '/linkedin', { stage, requirementId });
-      toast.success(stage === 'completed' ? 'Follow-up recorded. Reminder complete.' : 'Step saved for ' + row.name);
+      await axios.patch(API_URL + '/candidates/' + row._id + '/linkedin', { stage, days, requirementId: row.requirementId || requirementId });
+      await onSaved?.();
+      toast.success(days ? 'Reminder snoozed for ' + days + ' day(s).' : stage === 'completed' ? 'Follow-up recorded. Reminder complete.' : 'Step saved for ' + row.name);
     } catch { toast.error('Could not update this reminder. Refreshing the list.'); }
     finally { setLoading(true); setSavingId(''); }
   }
@@ -1627,7 +1683,7 @@ function LinkedInQueue({ revision, requirementId }: { revision: string; requirem
       className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600">
       <span className="rounded-lg bg-blue-50 p-2 text-blue-700"><Linkedin size={19} /></span>
       <span className="flex flex-1 flex-wrap items-center gap-2 font-bold">
-        LinkedIn reminders
+        {stageFilter ? stageLabels[stageFilter] : 'LinkedIn reminders'}
         <span aria-live="polite" className="rounded-full bg-blue-50 px-2.5 py-1 text-xs text-blue-800">
           {failed ? 'Refresh needed' : !data ? 'Loading…' : total ? total + ' pending' : 'All caught up'}
         </span>
@@ -1649,28 +1705,36 @@ function LinkedInQueue({ revision, requirementId }: { revision: string; requirem
       </div>
       {failed ? <p role="alert" className="p-4 text-red-700">Couldn’t load reminders. Try Refresh.</p>
         : !data ? <p className="p-4">Loading reminders…</p>
-        : !total ? <p className="flex items-center gap-2 p-4 text-emerald-800"><CheckCircle size={18} /> No pending LinkedIn actions for this requirement.</p>
+        : !total ? <p className="flex items-center gap-2 p-4 text-emerald-800"><CheckCircle size={18} />  {stageFilter ? 'No candidates pending for this step.' : 'No pending LinkedIn actions for this requirement.'}</p>
         : <ul className="divide-y divide-slate-100" aria-busy={locked}>
           {data.rows.map(row => {
             const current = row.linkedinStage || 'waiting';
-            const [label, stage] = nextAction[current];
-            const task = { waiting: 'Check acceptance', accepted: 'Send first message', messaged: 'Send follow-up' }[current];
+            const [label, stage] = current === 'messaged' && !row.linkedinFollowedUpAt
+              ? ['Follow-up sent', 'followup'] : nextAction[current];
+            const task = { waiting: 'Check acceptance', accepted: 'Send first message', messaged: row.linkedinFollowedUpAt ? 'Send final follow-up' : 'Send follow-up' }[current];
             const recruiter = data.counts.find(item => item._id?._id === row.recruiterId)?._id?.name;
             const valid = /^https:\/\/([a-z0-9-]+\.)*linkedin\.com\//i.test(row.linkedinProfile);
             return <li key={row._id} className="grid items-center gap-3 px-4 py-4 hover:bg-slate-50 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
               <div className="min-w-0">
                 <p className="break-words font-bold text-slate-900">{row.name || 'LinkedIn candidate'}</p>
+                {row.requirementTitle && <p className="text-xs text-blue-800">{row.requirementTitle}</p>}
                 {recruiter && <p className="mt-0.5 text-xs text-slate-500">Recruiter · {recruiter}</p>}
               </div>
               <div className="flex items-center gap-2">
                 <span className="flex gap-1" aria-hidden="true">{['waiting','accepted','messaged'].map((step,index) =>
                   <span key={step} className={'h-1.5 w-3 rounded-full ' + (index <= ['waiting','accepted','messaged'].indexOf(current) ? 'bg-blue-600' : 'bg-slate-200')} />)}</span>
-                <span className="text-xs font-semibold text-slate-700">{task}</span>
+                <span className="text-xs font-semibold text-slate-700"> {task}{row.linkedinDueAt && <small className="block text-xs font-normal">Due {new Date(row.linkedinDueAt).toLocaleDateString()}</small>}</span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {valid ? <a href={row.linkedinProfile} target="_blank" rel="noopener noreferrer" aria-label={'Open LinkedIn profile for ' + row.name}
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 text-xs font-bold text-blue-700 hover:bg-blue-50">
                   Open profile <ExternalLink size={14} /></a> : <span className="text-xs text-amber-800">Profile unavailable</span>}
+                <select aria-label={'Snooze reminder for ' + row.name} disabled={locked} value=""
+                  className="min-h-10 rounded-lg border border-slate-200 bg-white px-2 text-xs"
+                  onChange={event => void mark(row, 'snooze', Number(event.target.value))}>
+                  <option value="" disabled>Snooze</option>
+                  {[1, 3, 7].map(days => <option key={days} value={days}>{days} {days === 1 ? 'day' : 'days'}</option>)}
+                </select>
                 <button type="button" disabled={locked} aria-label={'Mark ' + label.toLowerCase() + ' for ' + row.name}
                   className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-3 text-xs font-bold text-white hover:bg-blue-800 md:min-w-40"
                   onClick={() => mark(row, stage)}><Check size={15} />{savingId === row._id ? 'Saving…' : label}</button>

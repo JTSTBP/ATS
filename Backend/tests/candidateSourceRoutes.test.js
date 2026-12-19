@@ -5,20 +5,27 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { validateCandidateContact } = require('../services/candidateContact');
 
-function load() {
+function load(duplicate = false) {
   const handlers = {}, changes = [];
   let candidate;
   const job = { assignedRecruiters: ['team','outside'], _id: 'job', status: 'Open' };
-  const chain = value => ({ populate() { return this; }, select() { return this; }, sort() { return this; }, lean: async () => value });
+  const chain = value => ({ limit() { return this; }, populate() { return this; }, select() { return this; }, sort() { return this; }, lean: async () => value });
   const router = { use() {}, get(route, handler) { handlers["GET " + route] = handler; }, delete() {}, post(route, ...args) { handlers['POST ' + route] = args.at(-1); }, patch(route, ...args) { handlers['PATCH ' + route] = args.at(-1); } };
   const source = {
     aggregate: async pipeline => {
       changes.push(pipeline);
+      if (pipeline[0].$match.linkedinSentAt) return [{ _id: 'recruiter', sent: 3, accepted: 2 }];
+      if (pipeline.some(step => step.$facet)) return [{ rows: [], counts: [] }];
       return [{ _id: 'waiting', count: 3 }, { _id: 'accepted', count: 2 }, { _id: 'messaged', count: 1 }];
     },
-    updateOne: async (query, update) => { changes.push({ query, update }); return { modifiedCount: 1 }; },
-    exists: async () => false,
-    find: query => { assert.ok(query.$or.length); return chain([]); },
+    updateOne: async (query, update) => { changes.push({ query, update }); return { modifiedCount: 1, matchedCount: 1 }; },
+    exists: async () => duplicate,
+    find: query => {
+      if (query.linkedinProfile) {
+        changes.push(query);
+        return chain([{ requirementId: 'job' }, { requirementId: 'hidden' }]);
+      }
+      assert.ok(query.$or.length); return chain([]); },
     create: async data => { candidate = { ...data, _id: 'candidate' }; return candidate; },
     findById: () => chain(candidate),
     findOne: () => chain(candidate ? { ...candidate, requirementId: job } : null),
@@ -28,8 +35,8 @@ function load() {
     if (name === 'express') return { Router: () => router };
     if (name === 'mongoose') return { Types: { ObjectId: class { constructor(id) { this.id = id; } static isValid() { return true; } } } };
     if (name === '../middleware/upload') return { single: () => () => {} };
-    if (name === '../models/Users') return { find: query => chain(query._id ? query._id.$in.map(_id => ({ _id })) : [{ _id: 'team' }]) };
-    if (name === '../models/Jobs') return { findOne: () => chain(job) };
+    if (name === '../models/Users') return { populate: async () => {}, find: query => chain(query._id ? query._id.$in.map(_id => ({ _id })) : [{ _id: 'team' }]) };
+    if (name === '../models/Jobs') return { distinct: async () => ['job'], find: () => chain([job]), findOne: () => chain(job) };
     if (name === '../models/CandidatesByJob') return { find: () => chain([]) };
     if (name === '../models/FollowUp') return { countDocuments: async () => 0, updateMany: async () => {} };
     if (name === '../models/SourcedCandidate') return source;
@@ -122,6 +129,133 @@ test('summary counts only pending LinkedIn steps for the current recruiter', asy
   assert.equal(res.body.summary.linkedin.accepted, 2);
   const match = app.changes[0][0].$match;
   assert.equal(match.contactSource, 'LinkedIn');
-  assert.equal(match.linkedinStage.$ne, 'completed');
+  assert.equal(match.linkedinStage.$nin.join(','), 'completed,saved');
   assert.ok(match.recruiterId.$in.every(id => id.id === 'recruiter'));
+});
+
+test('companion prevents same-job duplicate adds and checks the signed-in actor', async () => {
+  const body = { fromCompanion: true, companionActor: 'recruiter', contactSource: 'LinkedIn',
+    candidateName: 'Test', linkedinProfile: 'https://www.linkedin.com/in/test/' };
+  for (const duplicate of [true, false]) {
+    const app = load(duplicate), res = response();
+    await app.handlers['POST /requirements/:requirementId/candidates'](request(body), res);
+    assert.equal(res.code, duplicate ? 409 : 201);
+    if (duplicate) assert.equal(app.candidate(), undefined);
+    else assert.ok(app.candidate().linkedinDueAt > new Date());
+  }
+  const app = load(), res = response();
+  res.sendStatus = code => res.status(code);
+  await app.handlers['POST /requirements/:requirementId/candidates'](request({ ...body, companionActor: 'other' }), res);
+  assert.equal(res.code, 403);
+});
+
+test('companion scopes updates to profile and stops reminders on reply or no interest', async () => {
+  for (const stage of ['followup', 'replied', 'not_interested']) {
+    const app = load(), res = response();
+    res.sendStatus = code => res.status(code);
+    const req = request({ stage, requirementId: 'job', companionActor: 'recruiter',
+      companionProfile: 'https://www.linkedin.com/in/Test' });
+    await app.handlers['PATCH /candidates/:candidateId/linkedin'](req, res);
+    assert.equal(res.code, 204);
+    const { query, update } = app.changes[0];
+    assert.ok(query.linkedinProfile.test('https://linkedin.com/in/test/?tracking=1'));
+    assert.ok(!query.linkedinProfile.test('https://linkedin.com/in/test-other'));
+    assert.equal(query.recruiterId.$in[0].id, 'recruiter');
+    if (stage === 'followup') {
+      assert.equal(query.linkedinFollowedUpAt, null);
+      assert.ok(update.$set.linkedinDueAt > new Date());
+    } else {
+      assert.equal(update.$set.linkedinOutcome, stage);
+      assert.equal(update.$set.linkedinStage, 'completed');
+      assert.equal(update.$set.linkedinDueAt, null);
+    }
+  }
+});
+
+test('profile lookup rejects non-person URLs and filters by owner and authorized jobs', async () => {
+  const app = load(), handler = app.handlers['GET /linkedin/profile'];
+  for (const url of ['https://linkedin.com.evil.org/in/test', 'https://linkedin.com/company/test',
+    'https://www.linkedin.com/in/Name-123']) {
+    const res = response();
+    res.sendStatus = code => res.status(code);
+    await handler({ ...request({}), query: { url } }, res, error => { throw error; });
+    if (!url.endsWith('Name-123')) assert.equal(res.code, 400);
+    else {
+      assert.equal(res.body.matches.length, 1);
+      assert.equal(res.body.matches[0].requirementId, 'job');
+      assert.equal(res.body.actor.id, 'recruiter');
+      assert.equal(app.changes[0].recruiterId, 'recruiter');
+    }
+  }
+  const manager = { ...request({}), query: { url: 'https://linkedin.com/in/name' } };
+  manager.user.designation = 'Manager';
+  await handler(manager, response(), error => { throw error; });
+  assert.equal(app.changes[1].recruiterId.$in.join(','), 'team,recruiter');
+});
+
+test('dashboard LinkedIn counts open scoped lists for each action', async () => {
+  for (const stage of ['waiting', 'accepted', 'messaged', 'invalid']) {
+    const app = load(), res = response();
+    res.sendStatus = code => res.status(code);
+    await app.handlers['GET /linkedin']({ ...request({}), query: { stage } }, res, e => { throw e; });
+    if (stage === 'invalid') { assert.equal(res.code, 400); continue; }
+    const match = app.changes[0][0].$match;
+    assert.equal(match.recruiterId.$in[0].id, 'recruiter');
+    assert.equal(match.requirementId.$in[0], 'job');
+    if (stage === 'waiting') assert.ok(match.linkedinStage.$in.includes(null));
+    else assert.equal(match.linkedinStage, stage);
+    assert.equal(res.body.rows.length, 0);
+  }
+});
+
+test('save only stores optional fields without starting reminders', async () => {
+  const app = load(), res = response();
+  const body = { contactSource: 'LinkedIn', fromCompanion: true, companionActor: 'recruiter',
+    candidateName: 'Example', linkedinProfile: 'https://linkedin.com/in/example',
+    designation: 'Designer', currentCompany: 'Demo', location: 'Mumbai', recruiterNotes: ' Call later ', saveOnly: true };
+  await app.handlers['POST /requirements/:requirementId/candidates'](request(body), res);
+  assert.equal(res.code, 201);
+  const row = app.candidate();
+  assert.equal(row.linkedinStage, 'saved');
+  assert.equal(row.linkedinSentAt, undefined);
+  assert.equal(row.linkedinDueAt, undefined);
+  assert.equal(row.recruiterNotes, 'Call later');
+  assert.equal(row.currentCompany, 'Demo');
+  assert.equal(row.location, 'Mumbai');
+  assert.equal(row.designation, 'Designer');
+});
+
+test('sent, accepted, notes and snooze are scoped and update independent fields', async () => {
+  for (const stage of ['sent', 'accepted', 'notes', 'snooze', 'resume']) {
+    const app = load(), res = response();
+    res.sendStatus = code => res.status(code);
+    await app.handlers['PATCH /candidates/:candidateId/linkedin'](request({ stage, days: 3,
+      requirementId: 'job', originalNotes: 'Before', recruiterNotes: 'After' }), res);
+    assert.equal(res.code, 204);
+    const { query, update: { $set } } = app.changes[0];
+    assert.equal(query.requirementId, 'job');
+    assert.equal(query.recruiterId.$in[0].id, 'recruiter');
+    if (stage === 'sent') {
+      assert.equal(query.linkedinStage, 'saved');
+      assert.equal($set.linkedinStage, 'waiting');
+      assert.ok($set.linkedinSentAt);
+    }
+    if (stage === 'accepted') assert.ok($set.linkedinAcceptedAt);
+    if (stage === 'notes') {
+      assert.equal(query.recruiterNotes, 'Before');
+      assert.equal($set.recruiterNotes, 'After');
+      assert.equal($set.linkedinStage, undefined);
+    }
+    if (stage === 'snooze') assert.ok($set.linkedinSnoozedUntil > new Date());
+    if (stage === 'resume') assert.equal($set.linkedinSnoozedUntil, null);
+  }
+});
+
+test('acceptance report only counts verified sends within recruiter scope', async () => {
+  const app = load(), res = response();
+  await app.handlers['GET /linkedin/acceptance'](request({}), res, error => { throw error; });
+  assert.equal(res.body[0].rate, 66.7);
+  const match = app.changes[0][0].$match;
+  assert.equal(match.linkedinSentAt.$type, 'date');
+  assert.equal(match.recruiterId.$in[0].id, 'recruiter');
 });

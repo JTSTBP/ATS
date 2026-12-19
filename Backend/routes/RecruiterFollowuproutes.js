@@ -196,6 +196,11 @@ const buildCandidateSummary = (candidate, extras = {}) => ({
   experience: getCandidateField(candidate, ["Experience", "experience", "totalExperience"]),
   currentCompany: getCandidateField(candidate, ["Current Company", "currentCompany", "company"]),
   resumeUrl: getSignedUrl(candidate.resumeFileUrl || candidate.resumeUrl),
+  designation: candidate.designation,
+  location: candidate.location,
+  recruiterNotes: candidate.recruiterNotes,
+  linkedinStage: candidate.linkedinStage,
+  linkedinSnoozedUntil: candidate.linkedinSnoozedUntil,
   linkedinProfile: candidate.linkedinProfile || '',
   contactSource: candidate.contactSource || null,
   status: candidate.status || "Sourced",
@@ -611,49 +616,146 @@ router.get('/requirements/:requirementId/recruiters', async (req, res, next) => 
   } catch (error) { next(error); }
 });
 
-const pendingLinkedIn = async req => {
+const linkedInScope = async (req, acrossJobs = false) => {
   const team = req.followUpTeamIds || await sourcingTeam(req.user);
   return {
-    contactSource: 'LinkedIn', status: { $nin: ['Lineup', 'Not interested', 'Wrong number'] },
-    linkedinStage: { $ne: 'completed' },
+    contactSource: 'LinkedIn',
     ...(team && { recruiterId: { $in: [...team, req.user._id].map(id => new mongoose.Types.ObjectId(toId(id))) } }),
     ...(req.user.designation === 'Mentor' && { requirementId: { $in: req.followUpRequirementIds } }),
+    ...(acrossJobs && req.user.designation === 'Recruiter' && { requirementId: { $in: await Job.distinct('_id', recruiterJobQuery(req.user)) } }),
   };
 };
+
+const pendingLinkedIn = async (req, acrossJobs = false) => ({
+  ...await linkedInScope(req, acrossJobs),
+  status: { $nin: ['Lineup', 'Not interested', 'Wrong number'] },
+  linkedinStage: { $nin: ['completed', 'saved'] },
+  $and: [{ $or: [{ linkedinSnoozedUntil: null }, { linkedinSnoozedUntil: { $lte: new Date() } }] }],
+});
+
+router.get('/linkedin/acceptance', async (req, res, next) => {
+  try {
+    const rows = await SourcedCandidate.aggregate([
+      { $match: { ...await linkedInScope(req, true), linkedinSentAt: { $type: 'date' } } },
+      { $group: { _id: '$recruiterId', sent: { $sum: 1 },
+        accepted: { $sum: { $cond: [{ $ifNull: ['$linkedinAcceptedAt', false] }, 1, 0] } } } },
+      { $sort: { sent: -1, _id: 1 } }
+    ]);
+    await User.populate(rows, { path: '_id', model: User, select: 'name' });
+    res.json(rows.map(row => ({ ...row, rate: Math.round(row.accepted * 1000 / row.sent) / 10 })));
+  } catch (error) { next(error); }
+});
+
+function profileMatch(value) {
+  if (typeof value !== 'string') return null;
+  const slug = /^https:\/\/(?:www\.)?linkedin\.com\/in\/([a-z0-9_%.-]{1,200})\/?(?:[?#].*)?$/i.exec(value)?.[1];
+  return slug && new RegExp('^https://(?:www\\.)?linkedin\\.com/in/' + escapeRegex(slug) + '/?(?:[?#].*)?$', 'i');
+}
+
+router.get('/linkedin/profile', async (req, res, next) => {
+  try {
+    const linkedinProfile = profileMatch(req.query.url);
+    if (!linkedinProfile) return res.sendStatus(400);
+    const scope = ownerScope(req);
+    if (req.user.designation === 'Manager') scope.recruiterId = { $in: [...await sourcingTeam(req.user), req.user._id] };
+    const rows = await SourcedCandidate.find({ ...scope, linkedinProfile })
+      .select('name requirementId recruiterId contactSource status linkedinStage linkedinDueAt linkedinOutcome linkedinFollowedUpAt linkedinSnoozedUntil recruiterNotes designation currentCompany location')
+      .sort({ createdAt: -1 }).limit(100).lean();
+    const jobs = await Job.find(scopedQuery(recruiterJobQuery(req.user, req.followUpRequirementIds),
+      { _id: { $in: rows.map(row => row.requirementId) } })).select('title').lean();
+    const titles = new Map(jobs.map(job => [toId(job), job.title]));
+    const visible = rows.filter(row => titles.has(toId(row.requirementId)));
+    await User.populate(visible, { path: 'recruiterId', model: User, select: 'name' });
+    res.json({ actor: { id: req.user._id, name: req.user.name, role: req.user.designation }, matches: visible.map(row => ({ ...row, title: titles.get(toId(row.requirementId)) })) });
+  } catch (error) { next(error); }
+});
 
 router.get('/linkedin', async (req, res, next) => {
   try {
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-    const job = await assertJobAccess(req, req.query.requirementId);
-    if (!job) return res.sendStatus(404);
-    const match = { ...await pendingLinkedIn(req), requirementId: job._id };
+    const { stage, requirementId } = req.query;
+    const match = await pendingLinkedIn(req, requirementId === undefined);
+    if (stage !== undefined) {
+      if (!['waiting', 'accepted', 'messaged'].includes(stage)) return res.sendStatus(400);
+      match.linkedinStage = stage === 'waiting' ? { $in: ['waiting', null] } : stage;
+    }
+    if (requirementId !== undefined || !stage) {
+      const job = await assertJobAccess(req, requirementId);
+      if (!job) return res.sendStatus(404);
+      match.requirementId = job._id;
+    }
     const filter = isObjectId(req.query.owner) ? [{ $match: { recruiterId: new mongoose.Types.ObjectId(req.query.owner) } }] : [];
     const [result] = await SourcedCandidate.aggregate([
       { $match: match },
-      { $project: { name: 1, linkedinProfile: 1, linkedinStage: 1, recruiterId: 1, requirementId: 1, createdAt: 1 } },
+      { $project: { name: 1, linkedinProfile: 1, linkedinStage: 1, linkedinDueAt: 1, linkedinFollowedUpAt: 1, recruiterId: 1, requirementId: 1, createdAt: 1 } },
       { $facet: {
         counts: [{ $group: { _id: '$recruiterId', count: { $sum: 1 } } }],
-        rows: [...filter, { $sort: { createdAt: 1, _id: 1 } }, { $skip: (page - 1) * 10 }, { $limit: 10 }]
+        rows: [...filter, { $sort: { linkedinDueAt: 1, createdAt: 1, _id: 1 } }, { $skip: (page - 1) * 10 }, { $limit: 10 }]
       } }
     ]);
     await User.populate(result.counts, { path: '_id', model: User, select: 'name' });
+    if (!requirementId && result.rows.length) {
+      const jobs = await Job.find({ _id: { $in: result.rows.map(row => row.requirementId) } })
+        .select('title clientId').populate('clientId', 'companyName name clientName').lean();
+      const labels = new Map(jobs.map(job => [toId(job), [job.title, job.clientId?.companyName ||
+        job.clientId?.name || job.clientId?.clientName].filter(Boolean).join(' / ')]));
+      for (const row of result.rows) row.requirementTitle = labels.get(toId(row.requirementId)) || 'Requirement unavailable';
+    }
     res.json(result);
   } catch (error) { next(error); }
 });
 
 router.patch('/candidates/:candidateId/linkedin', async (req, res, next) => {
   try {
-    const { stage } = req.body;
-    const previous = { accepted: 'waiting', messaged: 'accepted', completed: 'messaged' };
+    const { stage, companionActor, companionProfile } = req.body;
+    if (companionActor && companionActor !== toId(req.user)) return res.sendStatus(403);
+    const previous = { notes: null, snooze: null, resume: null, sent: 'saved', accepted: 'waiting', messaged: 'accepted', completed: 'messaged', followup: 'messaged', replied: null, not_interested: null };
     if (!Object.hasOwn(previous, stage) || typeof stage !== 'string' || !isObjectId(req.params.candidateId)) return res.sendStatus(400);
     const job = await assertJobAccess(req, req.body.requirementId);
     if (!job) return res.sendStatus(404);
     const match = { ...await pendingLinkedIn(req), requirementId: job._id };
     match._id = req.params.candidateId;
+    if (companionActor) {
+      match.linkedinProfile = profileMatch(companionProfile);
+      if (!match.linkedinProfile) return res.sendStatus(400);
+    }
+    // Snoozing hides a task from queues but never prevents a real update.
+    delete match.$and;
+    if (stage === 'notes') {
+      const { recruiterNotes, originalNotes } = req.body;
+      if (typeof recruiterNotes !== 'string' || recruiterNotes.length > 2000 || typeof originalNotes !== 'string')
+        return res.sendStatus(400);
+      delete match.status;
+      delete match.linkedinStage;
+      match.recruiterNotes = originalNotes || { $in: [null, ''] };
+      const result = await SourcedCandidate.updateOne(match, { $set: { recruiterNotes: recruiterNotes.trim() } });
+      return res.sendStatus(result.matchedCount ? 204 : 409);
+    }
+    if (stage === 'snooze' || stage === 'resume') {
+      const { days } = req.body;
+      if (stage === 'snooze' && ![1, 3, 7].includes(days)) return res.sendStatus(400);
+      if (stage === 'resume') match.linkedinSnoozedUntil = { $gt: new Date() };
+      const until = stage === 'resume' ? null : new Date(Date.now() + days * 86400000);
+      const result = await SourcedCandidate.updateOne(match, { $set: {
+        linkedinSnoozedUntil: until, linkedinDueAt: until || new Date(),
+        linkedinUpdatedBy: req.user._id, linkedinUpdatedAt: new Date()
+      } });
+      return res.sendStatus(result.modifiedCount ? 204 : 409);
+    }
     if (stage === 'accepted') match.$or = [{ linkedinStage: 'waiting' }, { linkedinStage: null }];
-    else match.linkedinStage = previous[stage];
+    else if (previous[stage]) match.linkedinStage = previous[stage];
+    if (stage === 'followup') match.linkedinFollowedUpAt = null;
+    const closed = ['completed', 'replied', 'not_interested'].includes(stage);
+    const now = new Date();
     const result = await SourcedCandidate.updateOne(match, { $set: {
-      linkedinStage: stage, linkedinUpdatedAt: new Date(), linkedinUpdatedBy: req.user._id
+      linkedinStage: closed ? 'completed' : stage === 'sent' ? 'waiting' : stage === 'followup' ? 'messaged' : stage,
+      linkedinSnoozedUntil: null,
+      ...(stage === 'sent' && { linkedinSentAt: now }),
+      ...(stage === 'accepted' && { linkedinAcceptedAt: now }),
+      linkedinUpdatedAt: now, linkedinUpdatedBy: req.user._id,
+      linkedinDueAt: closed ? null : new Date(now.getTime() + (stage === 'accepted' ? 0 : (stage === 'sent' ? 2 : 3) * 86400000)),
+      ...(stage === 'followup' && { linkedinFollowedUpAt: now }),
+      ...(closed && { linkedinOutcome: stage })
     } });
     res.sendStatus(result.modifiedCount ? 204 : 409);
   } catch (error) { next(error); }
@@ -801,7 +903,7 @@ router.get("/summary", async (req, res) => {
       FollowUp.countDocuments({ ...base, type: "Email", status: "Pending" }),
       FollowUp.countDocuments({ ...base, type: "WhatsApp", status: "Pending" }),
       FollowUp.countDocuments({ ...base, completedAt: { $gte: start, $lte: end }, status: "Completed" }),
-      pendingLinkedIn(req).then(match => SourcedCandidate.aggregate([
+      pendingLinkedIn(req, true).then(match => SourcedCandidate.aggregate([
         { $match: match },
         { $group: { _id: { $ifNull: ['$linkedinStage', 'waiting'] }, count: { $sum: 1 } } }
       ])),
@@ -1033,6 +1135,23 @@ router.post("/requirements/:requirementId/candidates", upload.single("resume"), 
     const validated = validateCandidateContact(req.body, { hasResume: Boolean(req.file) });
     if (validated.error) return res.status(400).json({ success: false, message: validated.error });
     const { name, email: cleanEmail, phoneNumber: cleanPhone, linkedinProfile, contactSource } = validated.data;
+    const profileFields = {};
+    if (req.body.fromCompanion === true) {
+      if (req.body.saveOnly !== undefined && typeof req.body.saveOnly !== 'boolean') return res.sendStatus(400);
+      for (const key of ['designation', 'currentCompany', 'location', 'recruiterNotes']) {
+        const value = req.body[key];
+        if (value === undefined) continue;
+        if (typeof value !== 'string' || value.length > (key === 'recruiterNotes' ? 2000 : 160)) return res.sendStatus(400);
+        profileFields[key] = value.trim();
+      }
+      if (req.body.saveOnly) profileFields.linkedinStage = 'saved';
+      else profileFields.linkedinSentAt = new Date();
+      if (req.body.companionActor !== toId(req.user)) return res.sendStatus(403);
+      const profile = contactSource === 'LinkedIn' && profileMatch(linkedinProfile);
+      if (!profile || job.status !== 'Open') return res.sendStatus(400);
+      if (await SourcedCandidate.exists({ requirementId: job._id, linkedinProfile: profile }))
+        return res.status(409).json({ message: 'This profile is already on this requirement.' });
+    }
     const matchConditions = buildCandidateMatchConditions(cleanEmail, cleanPhone);
 
     const additionBlock = await getCandidateAdditionBlock({ user: { _id: owner._id, designation: 'Recruiter' } }, job, cleanEmail, cleanPhone);
@@ -1056,6 +1175,8 @@ router.post("/requirements/:requirementId/candidates", upload.single("resume"), 
       email: cleanEmail,
       phoneNumber: cleanPhone,
       linkedinProfile,
+      ...profileFields,
+      ...(contactSource === 'LinkedIn' && !profileFields.linkedinStage && { linkedinDueAt: new Date(Date.now() + 2 * 86400000) }),
       contactSource,
       sourceType: "Follow-up Upload",
       isDuplicate: isDuplicate,
