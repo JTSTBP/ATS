@@ -199,6 +199,12 @@ const buildCandidateSummary = (candidate, extras = {}) => ({
   designation: candidate.designation,
   location: candidate.location,
   recruiterNotes: candidate.recruiterNotes,
+  ...(candidate.contactSource === 'Shine' && {
+    preferredLocation: candidate.preferredLocation, currentSalary: candidate.currentSalary,
+    expectedSalary: candidate.expectedSalary, noticePeriod: candidate.noticePeriod,
+    education: typeof candidate.education === 'string' ? candidate.education : '',
+    skills: Array.isArray(candidate.skills) ? candidate.skills.filter(skill => typeof skill === 'string') : []
+  }),
   linkedinStage: candidate.linkedinStage,
   linkedinSnoozedUntil: candidate.linkedinSnoozedUntil,
   linkedinProfile: candidate.linkedinProfile || '',
@@ -830,14 +836,14 @@ router.get("/report", async (req, res) => {
     const [added, sent] = await Promise.all([
       SourcedCandidate.aggregate([
         { $match: { ...base, ...dated } },
-        { $project: { candidate: '$_id', requirementId: 1 } },
+        { $project: { candidate: '$_id', requirementId: 1, shine: { $cond: [{ $eq: ['$contactSource', 'Shine'] }, 1, 0] } } },
         // Addition logs preserve counts when a sourced profile is converted to lineup.
         { $unionWith: { coll: ActivityLog.collection.name, pipeline: [
           { $match: { jobId: { $in: jobIds }, userId: { $in: actors }, actionType: 'candidate_created', targetModel: 'SourceCandidate', ...dated } },
           { $project: { candidate: '$targetId', requirementId: '$jobId' } },
         ] } },
-        { $group: { _id: { job: '$requirementId', candidate: '$candidate' } } },
-        { $group: { _id: '$_id.job', count: { $sum: 1 } } },
+        { $group: { _id: { job: '$requirementId', candidate: '$candidate' }, shine: { $max: '$shine' } } },
+        { $group: { _id: '$_id.job', count: { $sum: 1 }, shine: { $sum: '$shine' } } },
       ]),
       Communication.aggregate([
         { $match: { ...base, status: 'sent', channel: { $in: ['EMAIL', 'WHATSAPP'] }, ...(Object.keys(dates).length ? { sentAt: dates } : {}) } },
@@ -845,7 +851,9 @@ router.get("/report", async (req, res) => {
         { $group: { _id: '$_id.job', emailed: { $sum: '$emailed' }, whatsapp: { $sum: '$whatsapp' } } },
       ]),
     ]);
-    res.json({ rows: buildReportRows(jobs, added, sent), recruiters: recruiters.map(({ _id, name }) => ({ _id, name })), mentors: mentors.map(({ _id, name }) => ({ _id, name })) });
+    const byShine = new Map(added.map(row => [toId(row._id), row.shine]));
+    const rows = buildReportRows(jobs, added, sent).map(row => ({ ...row, shine: byShine.get(toId(row.requirementId)) || 0 }));
+    res.json({ rows, recruiters: recruiters.map(({ _id, name }) => ({ _id, name })), mentors: mentors.map(({ _id, name }) => ({ _id, name })) });
   } catch (error) {
     console.error('Follow-up report error:', error);
     res.status(500).json({ message: 'Unable to load follow-up report' });
@@ -1117,6 +1125,29 @@ router.get("/requirements/:requirementId/candidates", async (req, res) => {
   }
 });
 
+router.get('/companion/session', (req, res) => {
+  const { _id, name, designation } = req.user;
+  res.json({ id: _id, name, role: designation });
+});
+
+// Check contacts before accepting a resume. Only return the decision, never other candidates' details.
+router.post('/requirements/:requirementId/shine-check', async (req, res, next) => {
+  try {
+    const job = await assertJobAccess(req, req.params.requirementId);
+    if (!job || job.status !== 'Open') return res.sendStatus(404);
+    if (req.body.companionActor !== toId(req.user)) return res.sendStatus(403);
+    const contact = validateCandidateContact({ ...req.body, contactSource: 'Shine' }, { hasResume: true });
+    if (contact.error) return res.status(400).json({ message: contact.error });
+    const { email, phoneNumber } = contact.data;
+    const block = await getCandidateAdditionBlock(req, job, email, phoneNumber, false);
+    if (!block.canAdd) return res.status(409).json({ message: block.message });
+    const conditions = buildCandidateMatchConditions(email, phoneNumber);
+    if (await SourcedCandidate.exists({ requirementId: job._id, $or: conditions }))
+      return res.status(409).json({ message: 'Email or phone already exists on this requirement.' });
+    res.json({ duplicate: Boolean(await SourcedCandidate.exists({ $or: conditions })) });
+  } catch (error) { next(error); }
+});
+
 router.post("/requirements/:requirementId/candidates", upload.single("resume"), async (req, res) => {
   try {
     const job = await assertJobAccess(req, req.params.requirementId);
@@ -1136,7 +1167,23 @@ router.post("/requirements/:requirementId/candidates", upload.single("resume"), 
     if (validated.error) return res.status(400).json({ success: false, message: validated.error });
     const { name, email: cleanEmail, phoneNumber: cleanPhone, linkedinProfile, contactSource } = validated.data;
     const profileFields = {};
-    if (req.body.fromCompanion === true) {
+    const fromShine = req.body.companionSource === 'Shine';
+    if (fromShine) {
+      if (req.body.companionActor !== toId(req.user)) return res.sendStatus(403);
+      if (contactSource !== 'Shine' || job.status !== 'Open' || !name || linkedinProfile)
+        return res.status(400).json({ message: 'Choose an open requirement and enter a Shine candidate name.' });
+      for (const field of ['designation', 'currentCompany', 'location', 'preferredLocation', 'experience',
+        'currentSalary', 'expectedSalary', 'noticePeriod', 'education', 'skills', 'recruiterNotes']) {
+        const value = req.body[field] ?? '';
+        const limit = ['skills', 'recruiterNotes'].includes(field) ? 2000 : 160;
+        if (typeof value !== 'string' || value.length > limit)
+          return res.status(400).json({ message: 'Invalid profile field: ' + field });
+        if (value.trim()) profileFields[field] = field === 'skills'
+          ? [...new Set(value.split(/[,;\n]/).map(s => s.trim()).filter(Boolean))] : value.trim();
+      }
+      if (await SourcedCandidate.exists({ requirementId: job._id, $or: buildCandidateMatchConditions(cleanEmail, cleanPhone) }))
+        return res.status(409).json({ message: 'Email or phone already exists on this requirement.' });
+    } else if (req.body.fromCompanion === true) {
       if (req.body.saveOnly !== undefined && typeof req.body.saveOnly !== 'boolean') return res.sendStatus(400);
       for (const key of ['designation', 'currentCompany', 'location', 'recruiterNotes']) {
         const value = req.body[key];

@@ -18,15 +18,30 @@
 <label>Designation<input id="designation" maxlength="160"></label>
 <label>Location<input id="location" maxlength="160"></label>
 </div>
+<fieldset id="shineFields" hidden disabled>
+<legend>Shine details</legend>
+<div class="pair">
+<label>Experience<input id="experience" maxlength="160"></label>
+<label>Notice period<input id="noticePeriod" maxlength="160"></label>
+<label>Current CTC<input id="currentSalary" maxlength="160"></label>
+<label>Expected CTC<input id="expectedSalary" maxlength="160"></label>
+</div>
+<label>Preferred location<input id="preferredLocation" maxlength="160"></label>
+<label>Education<input id="education" maxlength="160"></label>
+<label>Skills (comma separated)<textarea id="skills" rows="2" maxlength="2000"></textarea></label>
+<label>Resume required · PDF, DOC or DOCX, up to 5 MB<input id="resume" type="file" accept=".pdf,.doc,.docx" required></label>
+</fieldset>
 <label>Recruiter notes<textarea id="recruiterNotes" rows="2" maxlength="2000" placeholder="Internal notes for your team"></textarea></label>
 <label>Find an open requirement<input type="search" id="search" placeholder="Search by job title"></label>
 <label>Requirement<select id="job" required></select></label>
 <label id="ownerLabel" hidden>Allocated recruiter<select id="owner"></select></label>
-<button id="saveOnly" class="secondary">Save candidate only</button>
+<p id="shineStatus" role="status" hidden></p>
+<button id="saveOnly"  class="secondary">Save candidate only</button>
 <button id="save">Save &amp; record request sent</button>
 </form>
 </details>
 <footer>Confirm actions you already took on LinkedIn. Nothing is sent to the candidate.</footer>
 </main>
+<script src="shine.js"></script>
 <script src="popup.js"></script>
 </html>

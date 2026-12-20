@@ -34,3 +34,8 @@ button.secondary,#saveOnly{background:#e8f0ff;color:#174892}
 section details{padding:10px;margin:10px 0;border-color:#dbe4f3}
 section summary{font-size:13px}
 section select{font-size:13px}
+
+fieldset{min-width:0;border:1px solid #dce4f0;border-radius:10px;margin:14px 0 0;padding:10px}
+legend{font-size:13px;font-weight:650;color:#28509b}
+#shineStatus{font-size:13px;color:#714011;background:#fff5da;padding:10px;border-radius:8px}
+#resume{font-size:12px}

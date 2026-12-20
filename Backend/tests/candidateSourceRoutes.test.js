@@ -259,3 +259,50 @@ test('acceptance report only counts verified sends within recruiter scope', asyn
   assert.equal(match.linkedinSentAt.$type, 'date');
   assert.equal(match.recruiterId.$in[0].id, 'recruiter');
 });
+
+const shineUpload = () => ({
+  ...request({ companionSource: 'Shine', contactSource: 'Shine', companionActor: 'recruiter',
+    candidateName: 'Synthetic Candidate', email: 'demo@example.org', phone: '9000000000',
+    designation: 'Designer', currentCompany: 'Example', experience: '5 years', currentSalary: '5 LPA',
+    expectedSalary: '6 LPA', preferredLocation: 'Mumbai', location: 'Chennai', noticePeriod: '30 days',
+    skills: 'Design, CAD, Design', education: 'B.Tech', recruiterNotes: 'Test notes' }),
+  file: { path: 'demo.pdf' }
+});
+
+test('Shine companion saves reviewed fields and resume without creating LinkedIn activity', async () => {
+  const app = load(), res = response(), req = shineUpload();
+  await app.handlers['POST /requirements/:requirementId/candidates'](req, res);
+  assert.equal(res.code, 201);
+  const saved = app.candidate();
+  for (const key of ['contactSource', 'designation', 'location', 'preferredLocation', 'currentCompany',
+    'education', 'experience', 'noticePeriod', 'currentSalary', 'expectedSalary', 'recruiterNotes'])
+    assert.equal(saved[key], req.body[key]);
+  assert.equal(saved.skills.join(','), 'Design,CAD');
+  assert.equal(saved.resumeFileUrl, 'demo.pdf');
+  assert.equal(saved.linkedinDueAt, undefined);
+  assert.equal(saved.linkedinSentAt, undefined);
+  assert.equal(res.body.candidate.currentSalary, '5 LPA');
+});
+
+test('Shine blocks invalid contacts, unassigned ownership and missing resumes', async () => {
+  for (const [field, value, expected] of [['email', '', 400], ['phone', '', 400], ['file', null, 400],
+    ['companionActor', 'wrong', 403], ['recruiterId', 'outside', 403], ['skills', {}, 400]]) {
+    const app = load(), res = response(), req = shineUpload();
+    res.sendStatus = code => res.status(code);
+    if (field === 'file') req.file = value;
+    else req.body[field] = value;
+    await app.handlers['POST /requirements/:requirementId/candidates'](req, res);
+    assert.equal(res.code, expected);
+    assert.equal(app.candidate(), undefined);
+  }
+});
+
+test('Shine rechecks same-requirement duplicates on upload', async () => {
+  const app = load(true);
+  for (const endpoint of ['shine-check','candidates']) {
+    const res = response();
+    await app.handlers['POST /requirements/:requirementId/' + endpoint](shineUpload(),res);
+    assert.equal(res.code, 409);
+    assert.equal(app.candidate(), undefined);
+  }
+});

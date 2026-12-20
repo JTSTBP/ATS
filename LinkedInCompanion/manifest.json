@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Jobs Territory | LinkedIn Companion",
-  "version": "1.1.2",
-  "description": "Match the open profile to Candidate Sourcing and confirm LinkedIn activity.",
+  "name": "Jobs Territory | Sourcing Companion",
+  "version": "1.2.0",
+  "description": "Add Shine and LinkedIn profiles to Candidate Sourcing and record outreach.",
   "permissions": [
     "activeTab",
     "scripting"

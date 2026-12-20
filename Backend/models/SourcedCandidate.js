@@ -79,6 +79,8 @@ const sourcedCandidateSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    currentSalary: String,
+    preferredLocation: String,
     noticePeriod: {
       type: String,
       default: null,

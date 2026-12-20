@@ -21,10 +21,22 @@ async function request(base, path, method, payload, apiRoot) {
   if (location.origin !== base) return { code: 403 };
   const token = localStorage.getItem('token');
   if (!token) return { code: 401 };
+  const headers = { Authorization: 'Bearer ' + token };
+  let body;
+  if (payload?.companionSource === 'Shine' && payload.resumeFile) {
+    const { resumeFile, ...fields } = payload;
+    const binary = atob(resumeFile.content);
+    const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+    body = new FormData();
+    for (const [key, value] of Object.entries(fields)) body.append(key, value);
+    body.append('resume', new Blob([bytes], { type: resumeFile.type }), resumeFile.name);
+  } else if (payload) {
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(payload);
+  }
   const response = await fetch(apiRoot + '/api/recruiter/follow-ups' + path, {
     method, redirect: 'error', cache: 'no-store',
-    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: payload ? JSON.stringify(payload) : undefined
+    headers, body
   });
   return { code: response.status, data: await response.json().catch(() => null) };
 }
@@ -354,11 +366,13 @@ async function start() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   profileTab = tab.id;
   profile = canonical(tab.url);
-  if (!profile) return status('Open a LinkedIn member profile (/in/), then click this extension.');
-  el('profile').textContent = profile.split('/').pop();
+  const shine = isShineProfile(tab.url);
+  if (!profile && !shine) return status('Open one Shine Recruiter or LinkedIn member profile, then click this extension.');
+  el('profile').textContent = shine ? 'Shine Recruiter' : profile.split('/').pop();
   const tabs = await chrome.tabs.query({ url: chrome.runtime.getManifest().host_permissions[0] });
   atsTab = tabs.find(t => new URL(t.url).origin === origin)?.id;
   if (!atsTab) return status('Open ATS and sign in in this Chrome profile. Keep the ATS tab open.');
+  if (shine) return startShine(tab);
   const edited = new Set();
   for (const id of ['name', 'email', 'phone', 'currentCompany', 'designation', 'location']) el(id).oninput = () => edited.add(id);
   const suggestion = suggestedContact(tab);

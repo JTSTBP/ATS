@@ -47,21 +47,21 @@ export default function CompanionDownload() {
   }
   return <>
     <button type="button" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
-      <Download size={16}/>LinkedIn extension
+      <Download size={16}/>Shine + LinkedIn extension
     </button>
     <dialog ref={dialog} aria-labelledby="companion-title"
       className="m-auto w-[min(92vw,460px)] rounded-2xl border-0 p-6 text-slate-800 shadow-xl backdrop:bg-slate-950/40">
       <div className="flex items-center gap-3">
         <Puzzle className="text-blue-700" size={24}/>
-        <h2 id="companion-title" className="flex-1 text-lg font-bold">LinkedIn Companion</h2>
+        <h2 id="companion-title" className="flex-1 text-lg font-bold">Sourcing Companion</h2>
         <button type="button" aria-label="Close installation instructions" onClick={() => dialog.current?.close()}><X size={16}/></button>
       </div>
-      <p className="mt-3 text-sm">Save LinkedIn profiles and track outreach from your browser.</p>
+      <p className="mt-3 text-sm">Capture Shine and LinkedIn profiles. Attach the downloaded resume for Shine candidates.</p>
       <ol className="my-5 list-decimal space-y-3 pl-5 text-sm">
         <li>Download and extract the ZIP into a folder you’ll keep.</li>
         <li>Open <strong>chrome://extensions</strong> and enable Developer mode.</li>
         <li>Choose <strong>Load unpacked</strong>, select the extracted folder and pin the extension.</li>
-        <li>Keep this ATS open in the same browser profile. Open a LinkedIn profile and click the extension.</li>
+        <li>Keep this ATS open in the same browser profile. Open a Shine Recruiter or LinkedIn profile and click the extension.</li>
       </ol>
       <div className="mb-4 rounded-lg bg-blue-50 p-3 text-xs text-blue-900">
         Configured for <strong>{window.location.host}</strong>. To update, replace the files in your existing folder and click Reload on the extension.

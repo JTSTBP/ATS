@@ -911,6 +911,15 @@ export default function FollowUps() {
                     {candidate.linkedinStage === 'saved' && <p>Saved · No request sent</p>}
                     {candidate.linkedinSnoozedUntil && Date.parse(candidate.linkedinSnoozedUntil) > Date.now() &&
                       <p>Snoozed until {new Date(candidate.linkedinSnoozedUntil).toLocaleString()}</p>}
+                    {candidate.contactSource === 'Shine' && <details className="mt-1 max-w-xs">
+                      <summary className="cursor-pointer text-blue-700">Shine profile</summary>
+                      {Object.entries({
+                        Experience: candidate.experience, 'Preferred location': candidate.preferredLocation,
+                        'Current CTC': candidate.currentSalary, 'Expected CTC': candidate.expectedSalary,
+                        Notice: candidate.noticePeriod, Education: candidate.education,
+                        Skills: candidate.skills?.join(', ')
+                      }).map(([label, value]) => value ? <p key={label} className="break-words"><strong>{label}</strong> {String(value)}</p> : null)}
+                    </details>}
                     {candidate.recruiterNotes && <details className="mt-1 max-w-xs">
                       <summary className="cursor-pointer text-blue-700">Recruiter notes</summary>
                       <p className="whitespace-pre-wrap break-words">{candidate.recruiterNotes}</p>
