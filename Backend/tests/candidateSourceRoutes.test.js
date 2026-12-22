@@ -9,11 +9,12 @@ function load(duplicate = false) {
   const handlers = {}, changes = [];
   let candidate;
   const job = { assignedRecruiters: ['team','outside'], _id: 'job', status: 'Open' };
-  const chain = value => ({ limit() { return this; }, populate() { return this; }, select() { return this; }, sort() { return this; }, lean: async () => value });
+  const chain = value => ({ skip() { return this; }, limit() { return this; }, populate() { return this; }, select() { return this; }, sort() { return this; }, lean: async () => value });
   const router = { use() {}, get(route, handler) { handlers["GET " + route] = handler; }, delete() {}, post(route, ...args) { handlers['POST ' + route] = args.at(-1); }, patch(route, ...args) { handlers['PATCH ' + route] = args.at(-1); } };
   const source = {
     aggregate: async pipeline => {
       changes.push(pipeline);
+      if (pipeline[0].$match.$and?.some(condition => condition.createdAt)) return [{ _id: 'job', count: 4 }];
       if (pipeline[0].$match.linkedinSentAt) return [{ _id: 'recruiter', sent: 3, accepted: 2 }];
       if (pipeline.some(step => step.$facet)) return [{ rows: [], counts: [] }];
       return [{ _id: 'waiting', count: 3 }, { _id: 'accepted', count: 2 }, { _id: 'messaged', count: 1 }];
@@ -32,13 +33,14 @@ function load(duplicate = false) {
     findOneAndUpdate: (_query, update) => { Object.assign(candidate, update.$set); return chain(candidate); },
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../routes/RecruiterFollowuproutes.js'), 'utf8'), { module: { exports: {} }, console, Date, require(name) {
+    if (name === '../services/followUpReport') return require(name);
     if (name === 'express') return { Router: () => router };
     if (name === 'mongoose') return { Types: { ObjectId: class { constructor(id) { this.id = id; } static isValid() { return true; } } } };
     if (name === '../middleware/upload') return { single: () => () => {} };
     if (name === '../models/Users') return { populate: async () => {}, find: query => chain(query._id ? query._id.$in.map(_id => ({ _id })) : [{ _id: 'team' }]) };
-    if (name === '../models/Jobs') return { distinct: async () => ['job'], find: () => chain([job]), findOne: () => chain(job) };
+    if (name === '../models/Jobs') return { countDocuments: async query => { changes.push({ jobQuery: query }); return 1; }, distinct: async () => ['job'], find: () => chain([job]), findOne: () => chain(job) };
     if (name === '../models/CandidatesByJob') return { find: () => chain([]) };
-    if (name === '../models/FollowUp') return { countDocuments: async () => 0, updateMany: async () => {} };
+    if (name === '../models/FollowUp') return { aggregate: async () => [], countDocuments: async () => 0, updateMany: async () => {} };
     if (name === '../models/SourcedCandidate') return source;
     if (name === '../models/Communication') return { updateMany: async (query, update) => changes.push({ query, update }) };
     if (name === '../services/candidateContact') return { validateCandidateContact };
@@ -305,4 +307,24 @@ test('Shine rechecks same-requirement duplicates on upload', async () => {
     assert.equal(res.code, 409);
     assert.equal(app.candidate(), undefined);
   }
+});
+
+test('sourcing dates scope candidate counts before pagination or filter jobs directly', async () => {
+  const app = load();
+  const list = async query => {
+    const res = response();
+    await app.handlers['GET /requirements']({ ...request({}), query }, res);
+    return res;
+  };
+  const range = { from: '2026-11-01', to: '2026-11-01' };
+  const result = await list(range);
+  assert.equal(result.body.requirements[0].candidateCount, 4);
+  const [scope, dates] = app.changes[0][0].$match.$and;
+  assert.equal(scope.recruiterId, 'recruiter');
+  assert.equal(dates.createdAt.$gte.toISOString(), '2026-10-31T18:30:00.000Z');
+  assert.equal(dates.createdAt.$lt.toISOString(), '2026-11-01T18:30:00.000Z');
+  assert.equal(app.changes[1].jobQuery.$and[1]._id.$in[0], 'job');
+  await list({ dateBy: 'requirement', from: range.from });
+  assert.equal(app.changes[2].jobQuery.createdAt.$gte.getTime(), dates.createdAt.$gte.getTime());
+  assert.equal((await list({ ...range, to: '2026-10-31' })).code, 400);
 });

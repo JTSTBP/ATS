@@ -770,10 +770,26 @@ router.patch('/candidates/:candidateId/linkedin', async (req, res, next) => {
 router.get("/requirements", async (req, res) => {
   try {
     const { search = "", status = "all", location = "", page = 1, limit = 10 } = req.query;
-    const query = { ...recruiterJobQuery(req.user, req.followUpRequirementIds) };
+    let query = { ...recruiterJobQuery(req.user, req.followUpRequirementIds) };
     if (status && status !== "all") query.status = status;
     if (search) query.title = new RegExp(escapeRegex(search), "i");
     if (location) query["location.name"] = new RegExp(escapeRegex(location), "i");
+
+    const { from = "", to = "", dateBy = "candidate" } = req.query;
+    let datedCounts;
+    if (from || to) {
+      let createdAt;
+      try { createdAt = reportDateRange(from, to); }
+      catch (error) { return res.status(400).json({ message: error.message }); }
+      if (dateBy === "requirement") query.createdAt = createdAt;
+      else if (dateBy === "candidate") {
+        datedCounts = await SourcedCandidate.aggregate([
+          { $match: scopedQuery(ownerScope(req), { createdAt }) },
+          { $group: { _id: "$requirementId", count: { $sum: 1 } } },
+        ]);
+        query = scopedQuery(query, { _id: { $in: datedCounts.map(row => row._id) } });
+      } else return res.status(400).json({ message: "Invalid date filter" });
+    }
 
     const pageNum = Math.max(parseInt(page, 10) || 1, 1);
     const limitNum = Math.min(Math.max(parseInt(limit, 10) || 10, 1), 50);
@@ -785,7 +801,7 @@ router.get("/requirements", async (req, res) => {
     ]);
     const jobIds = jobs.map((job) => job._id);
     const [candidateCounts, pendingCounts] = await Promise.all([
-      SourcedCandidate.aggregate([
+      datedCounts || SourcedCandidate.aggregate([
         { $match: scopedQuery({ requirementId: { $in: jobIds } }, ownerScope(req)) },
         { $group: { _id: "$requirementId", count: { $sum: 1 } } },
       ]),

@@ -127,6 +127,10 @@ export default function FollowUps() {
   const [search, setSearch] = useState("");
   const requirementRequestId = useRef(0);
   const [status, setStatus] = useState("all");
+  const [dateBy, setDateBy] = useState("candidate");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const invalidRange = Boolean(from && to && from > to);
   const [location, setLocation] = useState("");
   const [tools, setTools] = useState<"report" | "email" | null>(null);
   const [linkedStage, setLinkedStage] = useState<keyof typeof nextAction>();
@@ -268,9 +272,16 @@ export default function FollowUps() {
 
   const loadRequirements = async (signal?: AbortSignal) => {
     const requestId = ++requirementRequestId.current;
+    if (invalidRange) {
+      setLoading(false);
+      setRequirements([]);
+      setRequirementsTotal(0);
+      setRequirementsTotalPages(1);
+      return;
+    }
     setLoading(true);
     try {
-      const { data } = await axios.get(`${API_URL}/requirements`, { params: { search: search.trim(), status, location: location.trim(), page: requirementsPage, limit: 10 }, signal });
+      const { data } = await axios.get(`${API_URL}/requirements`, { params: { search: search.trim(), status, location: location.trim(), from, to, dateBy, page: requirementsPage, limit: 10 }, signal });
       if (!signal?.aborted && requestId === requirementRequestId.current) {
         setRequirements(data.requirements || []);
         setRequirementsTotalPages(Math.max(1, data.totalPages || 1));
@@ -298,7 +309,7 @@ export default function FollowUps() {
 
   useEffect(() => {
     setRequirementsPage(1);
-  }, [search, status, location]);
+  }, [search, status, location, from, to, dateBy]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -310,7 +321,7 @@ export default function FollowUps() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [search, status, location, requirementsPage]);
+  }, [search, status, location, from, to, dateBy, requirementsPage]);
 
   const openRequirement = async (requirement: any, preserveContext = false, initialTab = "Overview") => {
     const requestId = ++detailRequestId.current;
@@ -319,8 +330,8 @@ export default function FollowUps() {
       setRequirementDetails(null);
       setSelectedCandidateIds([]);
       setCandidateStatusFilter("all");
-      setCandidateDateFrom("");
-      setCandidateDateTo("");
+      setCandidateDateFrom(dateBy === "candidate" ? from : "");
+      setCandidateDateTo(dateBy === "candidate" ? to : "");
       setActiveTab(initialTab);
       setCandidateSearch("");
       setCandidateFilter("all");
@@ -412,7 +423,7 @@ export default function FollowUps() {
       if (candidateDateFrom || candidateDateTo) {
         const addedAt = new Date(candidate.createdAt);
         if (Number.isNaN(addedAt.getTime())) return false;
-        const addedDate = `${addedAt.getFullYear()}-${String(addedAt.getMonth() + 1).padStart(2, "0")}-${String(addedAt.getDate()).padStart(2, "0")}`;
+        const addedDate = new Date(addedAt.getTime() + 330 * 60000).toISOString().slice(0, 10); // IST
         if (candidateDateFrom && addedDate < candidateDateFrom) return false;
         if (candidateDateTo && addedDate > candidateDateTo) return false;
       }
@@ -651,11 +662,14 @@ export default function FollowUps() {
     } finally { setSaving(""); }
   };
 
-  const filtered = Boolean(search || location || status !== "all");
+  const filtered = Boolean(from || to || search || location || status !== "all");
   const resetFilters = () => {
     setSearch("");
     setStatus("all");
     setLocation("");
+    setFrom("");
+    setTo("");
+    setDateBy("candidate");
     setRequirementsPage(1);
   };
   const RequirementList = () => (
@@ -731,10 +745,20 @@ export default function FollowUps() {
           </select>
           {filtered && <button className="source-clear" onClick={resetFilters}>Clear filters</button>}
         </div>
+        <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-3 text-sm text-slate-600">
+          <select aria-label="Filter dates by" className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-semibold" value={dateBy} onChange={e => setDateBy(e.target.value)}>
+            <option value="candidate">Candidate added</option>
+            <option value="requirement">Requirement created</option>
+          </select>
+          <label>From <input className="rounded-lg border border-slate-200 px-2 py-2" type="date" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} /></label>
+          <label>To <input className="rounded-lg border border-slate-200 px-2 py-2" type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} /></label>
+          {(from || to) && <button type="button" className="source-clear" onClick={() => { setFrom(""); setTo(""); }}>Clear dates</button>}
+          <span className="text-xs">IST · {dateBy === "candidate" ? "Filters requirements and candidate counts. Follow-ups stay unchanged." : "Filters requirements by creation date."}</span>
+        </div>
         <div aria-busy={loading}>
           {loading ? <div className="source-empty" role="status"><RefreshCw size={20} className="motion-safe:animate-spin"/>Loading requirements…</div>
             : !requirements.length ? <div className="source-empty"><Briefcase size={24}/>
-              {filtered ? 'No matching requirements' : 'No requirements available'}
+              {invalidRange ? 'Choose an end date on or after the start date' : filtered ? 'No matching requirements' : 'No requirements available'}
               {filtered && <button className="source-clear" onClick={resetFilters}>Clear filters</button>}
             </div> : requirements.map(r => {
               const company = String(r.company || '').trim();
