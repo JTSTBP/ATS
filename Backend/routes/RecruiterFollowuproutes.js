@@ -639,14 +639,54 @@ const pendingLinkedIn = async (req, acrossJobs = false) => ({
   $and: [{ $or: [{ linkedinSnoozedUntil: null }, { linkedinSnoozedUntil: { $lte: new Date() } }] }],
 });
 
+const confirmedRequests = async req => ({
+  ...await linkedInScope(req, true),
+  linkedinSentAt: { $type: 'date' },
+});
+
+// Older records only store the first follow-up timestamp and the final action.
+// Replied and not_interested also close a record, but do not imply a send.
+const firstFollowUp = { $ne: [{ $ifNull: ['$linkedinFollowedUpAt', null] }, null] };
+const finalFollowUp = { $or: [
+  { $ne: [{ $ifNull: ['$linkedinFinalFollowUpAt', null] }, null] },
+  { $eq: ['$linkedinOutcome', 'completed'] },
+] };
+const hasFollowUp = { $or: [firstFollowUp, finalFollowUp] };
+const hasMessage = { $or: [
+  { $ne: [{ $ifNull: ['$linkedinMessagedAt', null] }, null] },
+  { $eq: ['$linkedinStage', 'messaged'] }, hasFollowUp,
+] };
+const countIf = expression => ({ $sum: { $cond: [expression, 1, 0] } });
+
+router.get('/linkedin/acceptance/candidates', async (req, res, next) => {
+  try {
+    const { owner, metric, page = '1' } = req.query;
+    if (typeof owner !== 'string' || (owner !== 'all' && !isObjectId(owner)) ||
+        !['sent', 'accepted', 'pending', 'messaged', 'followups'].includes(metric) ||
+        typeof page !== 'string' || !/^[1-9]\d{0,6}$/.test(page)) return res.sendStatus(400);
+    const filter = owner === 'all' ? {} : { recruiterId: owner };
+    if (metric === 'messaged') filter.$expr = hasMessage;
+    if (metric === 'followups') filter.$expr = hasFollowUp;
+    if (metric === 'accepted') filter.linkedinAcceptedAt = { $ne: null };
+    if (metric === 'pending') filter.linkedinAcceptedAt = null;
+    const rows = await SourcedCandidate.find(scopedQuery(await confirmedRequests(req), filter))
+      .select('name linkedinProfile linkedinSentAt linkedinAcceptedAt requirementId linkedinStage linkedinOutcome linkedinMessagedAt linkedinFollowedUpAt linkedinFinalFollowUpAt')
+      .sort({ linkedinSentAt: -1, _id: -1 }).skip((Number(page) - 1) * 20).limit(21)
+      .populate({ path: 'requirementId', model: Job, select: 'title' }).lean();
+    res.json({ rows: rows.slice(0, 20), hasMore: rows.length > 20 });
+  } catch (error) { next(error); }
+});
+
 router.get('/linkedin/acceptance', async (req, res, next) => {
   try {
     const rows = await SourcedCandidate.aggregate([
-      { $match: { ...await linkedInScope(req, true), linkedinSentAt: { $type: 'date' } } },
+      { $match: await confirmedRequests(req) },
       { $group: { _id: '$recruiterId', sent: { $sum: 1 },
+        messaged: countIf(hasMessage), firstFollowUps: countIf(firstFollowUp), finalFollowUps: countIf(finalFollowUp),
         accepted: { $sum: { $cond: [{ $ifNull: ['$linkedinAcceptedAt', false] }, 1, 0] } } } },
       { $sort: { sent: -1, _id: 1 } }
     ]);
+    for (const row of rows) row.owner = toId(row._id);
     await User.populate(rows, { path: '_id', model: User, select: 'name' });
     res.json(rows.map(row => ({ ...row, rate: Math.round(row.accepted * 1000 / row.sent) / 10 })));
   } catch (error) { next(error); }
@@ -760,7 +800,9 @@ router.patch('/candidates/:candidateId/linkedin', async (req, res, next) => {
       ...(stage === 'accepted' && { linkedinAcceptedAt: now }),
       linkedinUpdatedAt: now, linkedinUpdatedBy: req.user._id,
       linkedinDueAt: closed ? null : new Date(now.getTime() + (stage === 'accepted' ? 0 : (stage === 'sent' ? 2 : 3) * 86400000)),
+      ...(stage === 'messaged' && { linkedinMessagedAt: now }),
       ...(stage === 'followup' && { linkedinFollowedUpAt: now }),
+      ...(stage === 'completed' && { linkedinFinalFollowUpAt: now }),
       ...(closed && { linkedinOutcome: stage })
     } });
     res.sendStatus(result.modifiedCount ? 204 : 409);

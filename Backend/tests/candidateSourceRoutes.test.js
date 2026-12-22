@@ -22,6 +22,10 @@ function load(duplicate = false) {
     updateOne: async (query, update) => { changes.push({ query, update }); return { modifiedCount: 1, matchedCount: 1 }; },
     exists: async () => duplicate,
     find: query => {
+      if (query.linkedinSentAt || query.$and?.[0]?.linkedinSentAt) {
+        changes.push(query);
+        return chain(Array.from({ length: 21 }, (_, i) => ({ name: String(i) })));
+      }
       if (query.linkedinProfile) {
         changes.push(query);
         return chain([{ requirementId: 'job' }, { requirementId: 'hidden' }]);
@@ -122,6 +126,8 @@ test('LinkedIn updates require the previous stage and record the actor', async (
   assert.equal(app.changes[1].query.linkedinStage, 'accepted');
   assert.equal(app.changes[2].query.linkedinStage, 'messaged');
   assert.equal(app.changes[2].update.$set.linkedinUpdatedBy, 'recruiter');
+  assert.ok(app.changes[1].update.$set.linkedinMessagedAt instanceof Date);
+  assert.ok(app.changes[2].update.$set.linkedinFinalFollowUpAt instanceof Date);
 });
 
 test('summary counts only pending LinkedIn steps for the current recruiter', async () => {
@@ -327,4 +333,39 @@ test('sourcing dates scope candidate counts before pagination or filter jobs dir
   await list({ dateBy: 'requirement', from: range.from });
   assert.equal(app.changes[2].jobQuery.createdAt.$gte.getTime(), dates.createdAt.$gte.getTime());
   assert.equal((await list({ ...range, to: '2026-10-31' })).code, 400);
+});
+
+test('request lists intersect recruiter access with the selected owner and status', async () => {
+  for (const metric of ['sent', 'accepted', 'pending']) {
+    const app = load(), res = response();
+    const query = { owner: 'outside', metric };
+    await app.handlers['GET /linkedin/acceptance/candidates']({ ...request({}), query }, res, error => { throw error; });
+    const [scope, selected] = app.changes[0].$and;
+    assert.equal(scope.recruiterId.$in[0].id, 'recruiter');
+    assert.equal(scope.linkedinSentAt.$type, 'date');
+    assert.equal(selected.recruiterId, query.owner);
+    if (metric === 'accepted') assert.equal(selected.linkedinAcceptedAt.$ne, null);
+    else assert.equal(selected.linkedinAcceptedAt, metric === 'pending' ? null : undefined);
+    assert.equal(res.body.rows.length, 20);
+    assert.equal(res.body.hasMore, true);
+  }
+});
+
+test('all-recruiter drilldowns retain access controls and use the report message conditions', async () => {
+  const app = load(), next = error => { throw error; };
+  await app.handlers['GET /linkedin/acceptance'](request({}), response(), next);
+  const group = app.changes[0][1].$group;
+  for (const metric of ['sent', 'messaged', 'followups']) {
+    const query = { owner: 'all', metric };
+    await app.handlers['GET /linkedin/acceptance/candidates']({ ...request({}), query }, response(), next);
+    const match = app.changes.at(-1);
+    const [scope, filter] = match.$and || [match];
+    assert.equal(scope.recruiterId.$in[0].id, 'recruiter');
+    assert.equal(scope.linkedinSentAt.$type, 'date');
+    if (metric === 'messaged') assert.deepEqual(filter.$expr, group.messaged.$sum.$cond[0]);
+    if (metric === 'followups') {
+      assert.deepEqual(filter.$expr.$or[0], group.firstFollowUps.$sum.$cond[0]);
+      assert.deepEqual(filter.$expr.$or[1], group.finalFollowUps.$sum.$cond[0]);
+    }
+  }
 });

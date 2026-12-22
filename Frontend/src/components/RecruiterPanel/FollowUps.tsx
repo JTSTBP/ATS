@@ -294,14 +294,22 @@ export default function FollowUps() {
     }
   };
 
+  const summaryVersion = useRef(0);
+  const [report, setReport] = useState<Acceptance[] | null>();
   const loadSummary = async () => {
-    try {
-      const { data } = await axios.get(`${API_URL}/summary`);
-      setSummary(data.summary || {});
-    } catch {
-      setSummary({});
-    }
+    const version = ++summaryVersion.current;
+    await Promise.all([
+      axios.get(API_URL + '/summary').then(({ data }) => {
+        if (version === summaryVersion.current) setSummary(data.summary || {});
+      }).catch(() => { if (version === summaryVersion.current) setSummary({}); }),
+      axios.get<Acceptance[]>(API_URL + '/linkedin/acceptance').then(({ data }) => {
+        if (version === summaryVersion.current) {
+          setReport(data.every(row => Number.isFinite(row.firstFollowUps) && Number.isFinite(row.finalFollowUps)) ? data : null);
+        }
+      }).catch(() => { if (version === summaryVersion.current) setReport(null); })
+    ]);
   };
+  const totals = useMemo(() => report && requestTotals(report), [report]);
 
   useEffect(() => {
     if (!selectedRequirement) void loadSummary();
@@ -699,7 +707,7 @@ export default function FollowUps() {
           </div>)}
         </div>
         <div className="source-channels">
-          <h2>Pending outreach tasks</h2>
+          <h2>Outreach overview</h2>
           <div>
             {[
               {label:'Calls', value:summary.pendingCalls, icon:Phone},
@@ -708,16 +716,19 @@ export default function FollowUps() {
             ].map(({label,value,icon:Icon}) => <div key={label} className="source-channel">
               <Icon size={16}/><strong>{value ?? '—'}</strong><span>{label}</span>
             </div>)}
-            <button className="source-channel" aria-label={'LinkedIn reminders: ' + (summary.pendingLinkedIn ?? 'unavailable')}
+            <button className="source-channel" aria-label={'LinkedIn requests sent: ' + (totals?.sent ?? 'unavailable')}
               aria-expanded={showLinkedIn} aria-controls="linkedin-counts" onClick={() => setShowLinkedIn(v => !v)}>
-              <Linkedin size={16}/><strong>{summary.pendingLinkedIn ?? '—'}</strong>
-              <span>LinkedIn reminders <ChevronDown size={14} className={showLinkedIn ? "rotate-180" : ""}/></span>
+              <Linkedin size={16}/><strong>{totals?.sent ?? '—'}</strong>
+              <span>LinkedIn requests sent <ChevronDown size={14} className={showLinkedIn ? "rotate-180" : ""}/></span>
             </button>
           </div>
         </div>
       </section>
-      <section id="linkedin-counts" hidden={!showLinkedIn} aria-label="Pending LinkedIn actions" className="rounded-xl border border-blue-100 bg-blue-50 p-4">
+      <section id="linkedin-counts" hidden={!showLinkedIn} aria-label="LinkedIn activity" className="rounded-xl border border-blue-100 bg-blue-50 p-4">
+        {showLinkedIn && (report === null ? <p role="alert">Could not load LinkedIn requests. <button className="underline" onClick={loadSummary}>Retry</button></p>
+          : report && totals ? <AcceptanceReport rows={[totals, ...report]} /> : <p>Loading LinkedIn requests…</p>)}
         {summary.linkedin ? <>
+          <h3 className="mt-4 px-2 text-sm font-semibold">Pending tasks · separate from request totals</h3>
           <div className="grid gap-3 sm:grid-cols-3">
             {(['waiting', 'accepted', 'messaged'] as const).map(stage =>
               <button type="button" key={stage} aria-expanded={linkedStage === stage}
@@ -728,7 +739,6 @@ export default function FollowUps() {
               </button>)}
           </div>
           <p className="mt-2 px-2 text-xs text-slate-600">Connection checks can include older profiles with no confirmed request sent.</p>
-          {showLinkedIn && <AcceptanceReport summary={summary} />}
           {linkedStage && showLinkedIn && <div className="mt-3">
             <LinkedInQueue key={linkedStage} stageFilter={linkedStage} revision="" onSaved={loadSummary} />
           </div>}
@@ -1615,36 +1625,118 @@ export default function FollowUps() {
 
 
 type Recruiter = { _id: string; name: string; email: string };
-type Acceptance = { _id: Recruiter | null; sent: number; accepted: number; rate: number };
-function AcceptanceReport({ summary }: { summary: unknown }) {
-  const [open, setOpen] = useState(false);
-  const [rows, setRows] = useState<Acceptance[]>();
+type Acceptance = {
+  owner: string; _id: { name: string } | null; sent: number; accepted: number; rate: number;
+  messaged: number; firstFollowUps: number; finalFollowUps: number;
+};
+function requestTotals(rows: Acceptance[]): Acceptance {
+  const total = { owner: 'all', _id: { name: 'Total' }, sent: 0, accepted: 0, rate: 0, messaged: 0, firstFollowUps: 0, finalFollowUps: 0 };
+  for (const row of rows) {
+    for (const key of ['sent', 'accepted', 'messaged', 'firstFollowUps', 'finalFollowUps'] as const) total[key] += row[key];
+  }
+  total.rate = total.sent ? Math.round(total.accepted * 1000 / total.sent) / 10 : 0;
+  return total;
+}
+const requestLabels = {
+  sent: 'Requests sent', accepted: 'Accepted', messaged: 'First messages sent', followups: 'Follow-ups sent', pending: 'Pending acceptance', rate: 'Acceptance rate'
+};
+type RequestMetric = keyof typeof requestLabels;
+type RequestRecord = {
+  _id: string; name: string; linkedinProfile?: string; requirementId?: { title: string };
+  linkedinSentAt: string; linkedinAcceptedAt?: string;
+  linkedinStage?: string; linkedinOutcome?: string; linkedinMessagedAt?: string;
+  linkedinFollowedUpAt?: string; linkedinFinalFollowUpAt?: string;
+};
+
+function MessageHistory({ candidate }: { candidate: RequestRecord }) {
+  const final = Boolean(candidate.linkedinFinalFollowUpAt || candidate.linkedinOutcome === 'completed');
+  const count = Number(Boolean(candidate.linkedinFollowedUpAt)) + Number(final);
+  const sent = candidate.linkedinMessagedAt || candidate.linkedinStage === 'messaged' || count > 0;
+  return <div className="col-span-3 flex flex-wrap gap-x-5 text-xs text-slate-600">
+    <span>First message · {candidate.linkedinMessagedAt ? formatDate(candidate.linkedinMessagedAt) : sent ? 'Sent' : 'No record'}</span>
+    <strong>Follow-ups sent · {count}</strong>
+    {candidate.linkedinFollowedUpAt && <span>First · {formatDate(candidate.linkedinFollowedUpAt)}</span>}
+    {final && <span>Final · {candidate.linkedinFinalFollowUpAt ? formatDate(candidate.linkedinFinalFollowUpAt) : 'Sent'}</span>}
+  </div>;
+}
+
+function RequestList({ row, metric, close }: { row: Acceptance; metric: RequestMetric; close: () => void }) {
+  const [page, setPage] = useState(1);
+  const [attempt, setAttempt] = useState(0);
+  const [data, setData] = useState<{ rows: RequestRecord[]; hasMore: boolean }>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (!open) return;
     const controller = new AbortController();
+    setData(undefined);
     setFailed(false);
-    setRows(undefined);
-    axios.get<Acceptance[]>(API_URL + '/linkedin/acceptance', { signal: controller.signal })
-      .then(({ data }) => { if (!controller.signal.aborted) setRows(data); })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    axios.get(API_URL + '/linkedin/acceptance/candidates', {
+      params: { owner: row.owner, metric: metric === 'rate' ? 'sent' : metric, page },
+      signal: controller.signal
+    }).then(response => {
+      if (!controller.signal.aborted) setData(response.data);
+    }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
-  }, [open, summary]);
-  return <div className="mt-3 rounded-xl border border-blue-100 bg-white p-3 text-sm">
-    <button type="button" className="flex w-full items-center justify-between font-semibold text-blue-800"
-      aria-expanded={open} onClick={() => setOpen(value => !value)}>
-      Confirmed LinkedIn requests by recruiter (all time) <ChevronDown size={16} className={open ? 'rotate-180' : ''} />
-    </button>
-    {open && <div className="mt-2 overflow-auto">
-      <p className="mb-2 text-xs text-slate-600">Each candidate record counts once. Pending means the ATS has no acceptance recorded. Acceptance rate is accepted requests divided by confirmed requests sent.</p>
-      {failed ? <p role="alert">Unable to load. Close and reopen to retry.</p> : !rows ? 'Loading…' :
-        !rows.length ? 'No confirmed requests yet.' :
-        <table className="w-full min-w-[640px] text-right text-sm"><thead><tr><th className="text-left">Recruiter</th><th>Request sent</th><th>Accepted</th><th>Pending acceptance</th><th>Acceptance rate</th></tr></thead>
-          <tbody>{rows.map((row, i) => <tr key={row._id?._id || i} className="border-t">
-            <td className="py-2 text-left">{row._id?.name || 'Former recruiter'}</td><td>{row.sent}</td>
-            <td>{row.accepted}</td><td>{row.sent - row.accepted}</td><td className="font-bold text-blue-800">{row.rate}%</td></tr>)}</tbody>
-        </table>}
+  }, [row.owner, metric, page, attempt]);
+  return <div className="rounded-lg bg-blue-50 p-3 text-left text-sm" aria-live="polite">
+    <div className="flex justify-between gap-2 font-semibold">
+      <span>{row._id?.name || 'Former recruiter'} · {requestLabels[metric]}
+        {metric === 'rate' && ' · ' + row.accepted + ' of ' + row.sent + ' accepted (' + row.rate + '%)'}</span>
+      <button type="button" className="text-blue-700 hover:underline" onClick={close}>Close</button>
+    </div>
+    {failed ? <p>Could not load candidates. <button type="button" className="underline" onClick={() => setAttempt(n => n + 1)}>Retry</button></p>
+      : !data ? <p>Loading candidates…</p> : !data.rows.length ? <p>No matching candidates.</p>
+      : <ul className="mt-2 divide-y rounded-lg bg-white">
+        {data.rows.map(candidate => <li key={candidate._id} className="grid grid-cols-3 items-center gap-3 p-3">
+          <div className="break-words">
+            {candidate.linkedinProfile && /^https:\/\/([a-z0-9-]+\.)*linkedin\.com\//i.test(candidate.linkedinProfile)
+              ? <a className="font-semibold text-blue-700 underline" href={candidate.linkedinProfile} target="_blank" rel="noopener noreferrer">{candidate.name || 'LinkedIn profile'} ↗</a>
+              : candidate.name || 'Unnamed candidate'}
+            <div className="text-xs text-slate-600">{candidate.requirementId?.title || 'Requirement unavailable'}</div>
+          </div>
+          <span>Sent {formatDate(candidate.linkedinSentAt)}</span>
+          {candidate.linkedinAcceptedAt ? <span className="text-emerald-700">Accepted {formatDate(candidate.linkedinAcceptedAt)}</span> : <span>Pending acceptance</span>}
+          <MessageHistory candidate={candidate} />
+        </li>)}
+      </ul>}
+    {(page > 1 || data?.hasMore) && <div className="mt-2 flex justify-end gap-4">
+      <button type="button" className="text-blue-700 disabled:text-slate-400" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
+      Page {page}
+      <button type="button" className="text-blue-700 disabled:text-slate-400" disabled={!data?.hasMore} onClick={() => setPage(page + 1)}>Next</button>
     </div>}
+  </div>;
+}
+
+function AcceptanceReport({ rows }: { rows: Acceptance[] }) {
+  const [selection, setSelection] = useState<{ owner: string; metric: RequestMetric }>();
+  return <div className="rounded-xl border border-blue-100 bg-white p-3 text-sm">
+    <h3 className="font-semibold text-blue-800">LinkedIn requests · All time</h3>
+    <p className="my-2 text-xs text-slate-600">Only confirmed requests are included. Follow-ups count messages, so one candidate can contribute twice. Older records may have incomplete message history.</p>
+    <div className="overflow-auto">
+        <table className="w-full min-w-[820px] text-right text-sm"><thead><tr><th className="text-left">Recruiter</th>
+          {Object.entries(requestLabels).map(([key, label]) => <th key={key} className="px-2">{label}</th>)}</tr></thead>
+          {rows.map(row => {
+            const metric = selection?.owner === row.owner ? selection?.metric : undefined;
+            const values = { sent: row.sent, accepted: row.accepted, messaged: row.messaged, followups: row.firstFollowUps + row.finalFollowUps, pending: row.sent - row.accepted, rate: row.rate + '%' };
+            return <tbody key={row.owner}>
+              <tr className={row.owner === 'all' ? "border-t bg-blue-50 font-semibold" : "border-t"}>
+                <td className="py-2 text-left">{row._id?.name || 'Former recruiter'}</td>
+                {(Object.keys(requestLabels) as RequestMetric[]).map(key => <td key={key}>
+                  <button type="button" aria-expanded={metric === key}
+                    aria-label={[row._id?.name || 'Former recruiter', requestLabels[key], values[key]].join(' ')}
+                    className="min-w-10 rounded-md px-2 py-2 font-semibold text-blue-700 underline underline-offset-4 hover:bg-blue-50 aria-expanded:bg-blue-100"
+                    onClick={() => setSelection(metric === key ? undefined : { owner: row.owner, metric: key })}>
+                    {values[key]}
+                    {key === 'followups' && <span className="block whitespace-nowrap text-xs font-normal text-slate-600">{row.firstFollowUps} first · {row.finalFollowUps} final</span>}
+                  </button>
+                </td>)}
+              </tr>
+              {metric && <tr><td colSpan={7}>
+                <RequestList key={metric} row={row} metric={metric} close={() => setSelection(undefined)} />
+              </td></tr>}
+            </tbody>;
+          })}
+        </table>
+    </div>
   </div>;
 }
 
@@ -1652,7 +1744,7 @@ const stageLabels = { waiting: 'Verify connection status', accepted: 'Send first
 const nextAction = {
   waiting: ['Request accepted', 'accepted'],
   accepted: ['Message sent', 'messaged'],
-  messaged: ['Follow-up sent', 'completed'],
+  messaged: ['Final follow-up sent', 'completed'],
 } as const;
 type Pending = {
   requirementId: string; requirementTitle?: string;
