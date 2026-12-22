@@ -699,7 +699,7 @@ export default function FollowUps() {
           </div>)}
         </div>
         <div className="source-channels">
-          <h2>Pending outreach</h2>
+          <h2>Pending outreach tasks</h2>
           <div>
             {[
               {label:'Calls', value:summary.pendingCalls, icon:Phone},
@@ -708,10 +708,10 @@ export default function FollowUps() {
             ].map(({label,value,icon:Icon}) => <div key={label} className="source-channel">
               <Icon size={16}/><strong>{value ?? '—'}</strong><span>{label}</span>
             </div>)}
-            <button className="source-channel" aria-label={'Pending LinkedIn: ' + (summary.pendingLinkedIn ?? 'unavailable')}
+            <button className="source-channel" aria-label={'LinkedIn reminders: ' + (summary.pendingLinkedIn ?? 'unavailable')}
               aria-expanded={showLinkedIn} aria-controls="linkedin-counts" onClick={() => setShowLinkedIn(v => !v)}>
               <Linkedin size={16}/><strong>{summary.pendingLinkedIn ?? '—'}</strong>
-              <span>LinkedIn <ChevronDown size={14} className={showLinkedIn ? "rotate-180" : ""}/></span>
+              <span>LinkedIn reminders <ChevronDown size={14} className={showLinkedIn ? "rotate-180" : ""}/></span>
             </button>
           </div>
         </div>
@@ -727,6 +727,7 @@ export default function FollowUps() {
                 {stageLabels[stage]}<ChevronDown size={15} className={linkedStage === stage ? 'ml-auto rotate-180' : 'ml-auto'} />
               </button>)}
           </div>
+          <p className="mt-2 px-2 text-xs text-slate-600">Connection checks can include older profiles with no confirmed request sent.</p>
           {showLinkedIn && <AcceptanceReport summary={summary} />}
           {linkedStage && showLinkedIn && <div className="mt-3">
             <LinkedInQueue key={linkedStage} stageFilter={linkedStage} revision="" onSaved={loadSummary} />
@@ -1632,22 +1633,22 @@ function AcceptanceReport({ summary }: { summary: unknown }) {
   return <div className="mt-3 rounded-xl border border-blue-100 bg-white p-3 text-sm">
     <button type="button" className="flex w-full items-center justify-between font-semibold text-blue-800"
       aria-expanded={open} onClick={() => setOpen(value => !value)}>
-      Acceptance by recruiter <ChevronDown size={16} className={open ? 'rotate-180' : ''} />
+      Confirmed LinkedIn requests by recruiter (all time) <ChevronDown size={16} className={open ? 'rotate-180' : ''} />
     </button>
     {open && <div className="mt-2 overflow-auto">
-      <p className="mb-2 text-xs text-slate-600">All time · Accepted ÷ confirmed requests sent per candidate record. Excludes saved-only and older unconfirmed requests.</p>
+      <p className="mb-2 text-xs text-slate-600">Each candidate record counts once. Pending means the ATS has no acceptance recorded. Acceptance rate is accepted requests divided by confirmed requests sent.</p>
       {failed ? <p role="alert">Unable to load. Close and reopen to retry.</p> : !rows ? 'Loading…' :
         !rows.length ? 'No confirmed requests yet.' :
-        <table className="w-full text-right text-sm"><thead><tr><th className="text-left">Recruiter</th><th>Sent</th><th>Accepted</th><th>Rate</th></tr></thead>
+        <table className="w-full min-w-[640px] text-right text-sm"><thead><tr><th className="text-left">Recruiter</th><th>Request sent</th><th>Accepted</th><th>Pending acceptance</th><th>Acceptance rate</th></tr></thead>
           <tbody>{rows.map((row, i) => <tr key={row._id?._id || i} className="border-t">
             <td className="py-2 text-left">{row._id?.name || 'Former recruiter'}</td><td>{row.sent}</td>
-            <td>{row.accepted}</td><td className="font-bold text-blue-800">{row.rate}%</td></tr>)}</tbody>
+            <td>{row.accepted}</td><td>{row.sent - row.accepted}</td><td className="font-bold text-blue-800">{row.rate}%</td></tr>)}</tbody>
         </table>}
     </div>}
   </div>;
 }
 
-const stageLabels = { waiting: 'Check acceptance', accepted: 'Send first message', messaged: 'Send follow-up' };
+const stageLabels = { waiting: 'Verify connection status', accepted: 'Send first message', messaged: 'Send follow-up' };
 const nextAction = {
   waiting: ['Request accepted', 'accepted'],
   accepted: ['Message sent', 'messaged'],
@@ -1744,7 +1745,7 @@ function LinkedInQueue({ revision, requirementId, stageFilter, onSaved }: {
             const current = row.linkedinStage || 'waiting';
             const [label, stage] = current === 'messaged' && !row.linkedinFollowedUpAt
               ? ['Follow-up sent', 'followup'] : nextAction[current];
-            const task = { waiting: 'Check acceptance', accepted: 'Send first message', messaged: row.linkedinFollowedUpAt ? 'Send final follow-up' : 'Send follow-up' }[current];
+            const task = { waiting: 'Verify connection status', accepted: 'Send first message', messaged: row.linkedinFollowedUpAt ? 'Send final follow-up' : 'Send follow-up' }[current];
             const recruiter = data.counts.find(item => item._id?._id === row.recruiterId)?._id?.name;
             const valid = /^https:\/\/([a-z0-9-]+\.)*linkedin\.com\//i.test(row.linkedinProfile);
             return <li key={row._id} className="grid items-center gap-3 px-4 py-4 hover:bg-slate-50 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
