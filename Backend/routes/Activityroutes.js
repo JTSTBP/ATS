@@ -599,10 +599,16 @@ async function populateRecentActivities(activities) {
     const other = activities.filter(activity => activity.targetModel !== "SourceCandidate");
 
     await ActivityLog.populate(activities, { path: "userId", select: "name email designation" });
-    await Promise.all([
-        ActivityLog.populate(other, { path: "targetId", select: "title dynamicFields status" }),
-        ActivityLog.populate(sourced, { path: "targetId", model: SourcedCandidate, select: "name status" }),
-    ]);
+    await ActivityLog.populate(other, { path: "targetId", select: "title dynamicFields status" });
+    if (!sourced.length) return false;
+    try {
+        await ActivityLog.populate(sourced, { path: "targetId", model: SourcedCandidate, select: "name status" });
+        return false;
+    } catch {
+        // Keep the activity log usable without the optional candidate lookup.
+        for (const activity of sourced) activity.targetId = null;
+        return true;
+    }
 }
 
 // Get recent activity logs for a user based on their role hierarchy
@@ -655,9 +661,9 @@ router.get("/user/:userId", async (req, res) => {
         ]);
 
         // Populate the activities
-        await populateRecentActivities(activities);
+        const sourcingUnavailable = await populateRecentActivities(activities);
 
-        res.json({ success: true, activities });
+        res.json({ success: true, activities, sourcingUnavailable });
     } catch (error) {
         console.error("Error fetching activity logs:", error);
         res.status(500).json({

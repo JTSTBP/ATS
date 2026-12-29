@@ -1,3 +1,4 @@
+import {CandidateExtras} from "../Common/CandidateTools";
 import type { ReactNode } from 'react';
 import { BadgeCheck, CalendarDays, Clock3, Eye, Mail, MapPin, Phone } from 'lucide-react';
 import { candidatePresentation } from '../../utils/candidatePresentation';
@@ -27,7 +28,8 @@ export default function CandidateProfileCard({ candidate, resume, status, action
   const staff = candidate.createdBy && typeof candidate.createdBy === 'object' ? candidate.createdBy as StaffSummary : {};
   const profile = candidatePresentation({ ...candidate, jobId: job });
   return <article className="candidate-profile-card">
-    <div className="candidate-card-top">
+    <CandidateExtras id={candidate._id}/>
+<div className="candidate-card-top">
       <div className="candidate-card-top-left">
         <span className="candidate-card-date"><CalendarDays aria-hidden="true" />{candidate.createdAt ? formatDate(candidate.createdAt) : '—'}</span>
         <span className={`candidate-requirement-badge ${job.status === 'Closed' ? 'is-closed' : ''}`}><span />{job.status || 'Open'} Requirement</span>

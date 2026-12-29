@@ -16,6 +16,14 @@ const candidateSchema = new mongoose.Schema(
       ref: "User",
       required: true,
     },
+    nextContactAt: Date,
+    interviewConfirmedAt: Date,
+    pipelineTags: [String],
+    pipelineArchivedAt: Date,
+    pipelineStageAt: Date,
+    pipelineReopenedAt: Date,
+    screening: [{ question: String, answer: String }],
+    pipelineEvents: [{ action: String, actor: String, timestamp: { type: Date, default: Date.now } }],
     sourceCreatedAt: { type: Date },
     lineupApproval: {
       status: { type: String, enum: ['Pending', 'Approved', 'Rejected'], default: 'Pending' },
@@ -104,6 +112,7 @@ const candidateSchema = new mongoose.Schema(
     ],
     statusHistory: [
       {
+        pipelineLabel: String,
         status: {
           type: String,
           required: true,
@@ -146,4 +155,5 @@ const candidateSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+candidateSchema.index({jobId:1, createdBy:1, status:1});
 module.exports = mongoose.model("CandidateByJob", candidateSchema);

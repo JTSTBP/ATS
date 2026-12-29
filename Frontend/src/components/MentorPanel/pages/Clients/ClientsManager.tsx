@@ -9,7 +9,9 @@ import { useClientsContext, Client } from '../../../../context/ClientsProvider';
 import { ClientForm } from './ClientForm';
 import { getImageUrl } from '../../../../utils/imageUtils';
 
+import {useBusiness} from "../../../Common/Business";
 const ClientDetailsModal = ({ client, onClose, user, onUpdate }: { client: Client, onClose: () => void, user: any, onUpdate?: (client: Client) => void }) => {
+    const {owner}=useBusiness();
     if (!client) return null;
 
     const isAdminOrMentor = user?.isAdmin || user?.designation === 'Admin' || user?.designation === 'Manager' || user?.designation === 'Mentor';
@@ -18,7 +20,7 @@ const ClientDetailsModal = ({ client, onClose, user, onUpdate }: { client: Clien
     const [loadingInvoices, setLoadingInvoices] = useState(false);
 
     useEffect(() => {
-        if (client?._id) {
+        if (owner&&client?._id) {
             setLoadingInvoices(true);
             const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000';
             axios.get(`${backendUrl}/api/invoices/all?client=${client._id}`)
@@ -32,7 +34,7 @@ const ClientDetailsModal = ({ client, onClose, user, onUpdate }: { client: Clien
                     setLoadingInvoices(false);
                 });
         }
-    }, [client?._id]);
+    }, [client?._id,owner]);
 
     return (
         <div className="partner-overlay fixed inset-0 bg-slate-900/80 backdrop-blur-md z-[100] flex items-center justify-center p-4">
@@ -118,7 +120,7 @@ const ClientDetailsModal = ({ client, onClose, user, onUpdate }: { client: Clien
 
                         </div>
                 <div className="partner-profile-tabs" role="group" aria-label="Partner profile sections">
-                    {[["overview", "Overview & Profile"], ["contacts", "Contacts & Sites"], ["billing", "Billing & Invoices"]].map(([key, label]) => (
+                    {[["overview", "Overview & Profile"], ["contacts", "Contacts & Sites"], ["billing", "Billing & Invoices"]].filter(([k])=>owner||k!=="billing").map(([key, label]) => (
                         <button type="button" key={key} aria-pressed={profileTab === key} onClick={() => setProfileTab(key)}>
                             {label}{key === "contacts" && <span>{client.pocs?.length || 0}</span>}{key === "billing" && <span>{invoices.length}</span>}
                         </button>
@@ -256,7 +258,7 @@ const ClientDetailsModal = ({ client, onClose, user, onUpdate }: { client: Clien
 
                         {/* Right Column: Meta & Logistics */}
                         <div className="partner-profile-billing">
-                            {user?.designation !== 'Mentor' && (
+                            {owner && (
                                 <section className="space-y-6">
                                     {/* Primary Billing Details */}
 

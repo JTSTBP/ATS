@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { toast } from 'react-toastify';
 import { API_BASE_URL } from '../config/config';
 
+const clientRequest=(url:string,init:RequestInit={})=>fetch(url,{...init,headers:{...init.headers,Authorization:'Bearer '+localStorage.getItem('token')}})
 const API_URL = `${API_BASE_URL}/api/clients`;
 
 export interface BillingDetail {
@@ -95,7 +96,7 @@ export const ClientsProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setLoading(true);
         setError(null);
         try {
-            const response = await fetch(`${API_URL}/dropdown`);
+            const response = await clientRequest(`${API_URL}/dropdown`);
             const data = await response.json();
 
             if (data.success) {
@@ -113,7 +114,7 @@ export const ClientsProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     const fetchBDExecutives = useCallback(async () => {
         try {
-            const response = await fetch(`${API_URL}/bd-executives`);
+            const response = await clientRequest(`${API_URL}/bd-executives`);
             const data = await response.json();
             if (Array.isArray(data)) {
                 setBdExecutives(data);
@@ -137,7 +138,7 @@ export const ClientsProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 bdExecutive
             }).toString();
 
-            const response = await fetch(`${API_URL}?${queryParams}`);
+            const response = await clientRequest(`${API_URL}?${queryParams}`);
             const data = await response.json();
 
             if (data.success) {
@@ -161,7 +162,7 @@ export const ClientsProvider: React.FC<{ children: React.ReactNode }> = ({ child
     // Fetch single client by ID
     const fetchClientById = useCallback(async (id: string): Promise<Client | null> => {
         try {
-            const response = await fetch(`${API_URL}/${id}`);
+            const response = await clientRequest(`${API_URL}/${id}`);
             const data = await response.json();
 
             if (data.success) {
@@ -205,12 +206,12 @@ export const ClientsProvider: React.FC<{ children: React.ReactNode }> = ({ child
                     formData.append('createdBy', createdByValue);
                 }
 
-                response = await fetch(API_URL, {
+                response = await clientRequest(API_URL, {
                     method: 'POST',
                     body: formData,
                 });
             } else {
-                response = await fetch(API_URL, {
+                response = await clientRequest(API_URL, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -264,12 +265,12 @@ export const ClientsProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 if (clientData.createdAt) formData.append('createdAt', clientData.createdAt); // Append createdAt
                 formData.append('logo', logoFile);
 
-                response = await fetch(`${API_URL}/${id}`, {
+                response = await clientRequest(`${API_URL}/${id}`, {
                     method: 'PUT',
                     body: formData,
                 });
             } else {
-                response = await fetch(`${API_URL}/${id}`, {
+                response = await clientRequest(`${API_URL}/${id}`, {
                     method: 'PUT',
                     headers: {
                         'Content-Type': 'application/json',
@@ -300,7 +301,7 @@ export const ClientsProvider: React.FC<{ children: React.ReactNode }> = ({ child
     // Delete client
     const deleteClient = useCallback(async (id: string): Promise<boolean> => {
         try {
-            const response = await fetch(`${API_URL}/${id}`, {
+            const response = await clientRequest(`${API_URL}/${id}`, {
                 method: 'DELETE',
             });
 

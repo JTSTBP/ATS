@@ -60,7 +60,7 @@ router.post('/create', async (req, res) => {
         const { client: clientId, candidates, agreementPercentage, createdBy, invoiceNumber, invoiceDate, billingAddress, billingState, gstNumber, payoutOption, flatPayAmount, billingLocationType, billingLocationIndex } = req.body;
 
         // Fetch client details to check for existence
-        const clientDetails = await Client.findById(clientId);
+        const clientDetails = await Client.findById(clientId).select('+agreementPercentage +payoutOption +flatPayAmount +billingDetails +gstNumber');
         if (!clientDetails) {
             return res.status(404).json({ message: "Client not found" });
         }

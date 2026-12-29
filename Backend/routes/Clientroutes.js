@@ -1,3 +1,5 @@
+const {clientFields}=require('../services/businessAccess')
+const financialFields=req=>req.financial?'+agreementPercentage +payoutOption +flatPayAmount +billingDetails +gstNumber':''
 const express = require('express');
 const router = express.Router();
 const mongoose = require('mongoose');
@@ -85,7 +87,7 @@ router.post('/', clientUpload.single('logo'), async (req, res) => {
 
         // Prepare client data with logo path if file was uploaded
         const clientData = {
-            ...req.body,
+            ...clientFields(req,req.body),
             logo: req.file ? (req.file.location || req.file.path) : undefined
         };
 
@@ -109,7 +111,7 @@ router.post('/', clientUpload.single('logo'), async (req, res) => {
 
         const newClient = new Client(clientData);
         const savedClient = await newClient.save();
-        res.status(201).json({ success: true, client: savedClient });
+        res.status(201).json({ success: true, client: clientFields(req,savedClient.toObject()) });
     } catch (err) {
         res.status(400).json({ message: err.message });
     }
@@ -135,7 +137,7 @@ router.get('/', async (req, res) => {
 
         // Backward compatibility: fetch all if no pagination params
         if (!page || !limit) {
-            const clients = await Client.find()
+            const clients = await Client.find().select(financialFields(req))
                 .populate('createdBy', 'name email designation')
                 .sort({ createdAt: -1 })
                 .lean();
@@ -192,7 +194,7 @@ router.get('/', async (req, res) => {
         }
 
         // Fetch paginated clients
-        const clients = await Client.find(query)
+        const clients = await Client.find(query).select(financialFields(req))
             .populate('createdBy', 'name email designation')
             .sort({ createdAt: -1 })
             .skip(skip)
@@ -259,7 +261,7 @@ router.put('/:id', clientUpload.single('logo'), async (req, res) => {
 
         // Prepare update data with logo path if new file was uploaded
         const updateData = {
-            ...req.body,
+            ...clientFields(req,req.body),
         };
 
         if (req.file) {
@@ -295,7 +297,7 @@ router.put('/:id', clientUpload.single('logo'), async (req, res) => {
             req.params.id,
             { $set: updateData },
             { new: true }
-        );
+        ).select(financialFields(req));
         res.json({ success: true, client: updatedClient });
     } catch (err) {
         res.status(400).json({ message: err.message });

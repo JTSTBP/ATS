@@ -10,6 +10,10 @@ const candidateFieldSchema = new mongoose.Schema({
 });
 
 const stageSchema = new mongoose.Schema({
+  mode: {type:String,enum:["Phone","Video","In person"]},
+  duration:{type:Number,min:5,max:240},
+  sla:{type:Number,min:1,max:720},
+  panel:String, prep:String, criteria:String, guide:{type:String,maxlength:4000},
   name: { type: String, },
   responsible: { type: String, default: "Recruiter" },
   mandatory: { type: Boolean, default: true },
@@ -46,10 +50,17 @@ const jobSchema = new mongoose.Schema(
     functionalArea: { type: String },
     education: [String],
     requirements: { type: String, required: true },
+    replacementFor:{type:mongoose.Schema.Types.ObjectId,select:false,unique:true,sparse:true},
     candidateCount: { type: Number, default: 0 },
 
     stages: { type: [stageSchema], required: true },
     screeningQuestions: [String],
+    screeningRules: [mongoose.Schema.Types.Mixed],
+    reviewGuide: { type: [String], select:false },
+    priority: {type:String,enum:['Low','Medium','High','Critical'],default:'Medium'},
+    closureDate: Date,
+    escalationHours: Object,
+    screeningGuidelines: String,
     teamMembers: [String],
 
     assignedRecruiters: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }], required: true },
@@ -74,5 +85,6 @@ const jobSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
 
 module.exports = mongoose.model("Job", jobSchema);

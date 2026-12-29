@@ -49,4 +49,5 @@ const clientSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
+for(const key of ['agreementPercentage','flatPayAmount','payoutOption','billingDetails','gstNumber'])clientSchema.path(key).select(false)
 module.exports = mongoose.model("Client", clientSchema);

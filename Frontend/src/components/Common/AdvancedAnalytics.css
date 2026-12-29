@@ -1,0 +1,60 @@
+.ats-analysis {
+  margin-top: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.ats-analysis .aa-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 10px;
+  margin: 15px 0;
+}
+.aa-grid > div {
+  padding: 15px;
+  background: #f0f6ff;
+  border: 1px solid #dbe6f8;
+  border-radius: 12px;
+  font-size: 13px;
+  color: #405675;
+}
+.aa-grid b {
+  display: block;
+  margin: 5px 0;
+  font-size: 24px;
+  color: #102e58;
+}
+.ats-analysis .aa-grid button,
+.ats-analysis td button {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: #125cb5;
+  font-size: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ats-analysis h3 {
+  font-size: 17px;
+  font-weight: 650;
+  margin-top: 22px;
+}
+.ats-analysis .wf-scroll {
+  margin-bottom: 22px;
+  border: 1px solid #e4eaf4;
+  border-radius: 10px;
+}
+.ats-analysis .aa-rate {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-weight: 600;
+}
+.aa-rate progress {
+  accent-color: #126bc7;
+  width: 120px;
+  height: 13px;
+}
+#analytics-detail {
+  border-top: 2px solid #3877ce;
+  padding-top: 10px;
+}

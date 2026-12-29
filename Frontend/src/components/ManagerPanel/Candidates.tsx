@@ -219,7 +219,7 @@ export const ManagerCandidates = ({ initialJobTitleFilter = "all", initialFormOp
 
   useEffect(() => {
     fetchUsers();
-    fetch(`${import.meta.env.VITE_BACKEND_URL}/api/clients`)
+    fetch(`${import.meta.env.VITE_BACKEND_URL}/api/clients`,{headers:{Authorization:'Bearer '+localStorage.getItem('token')}})
       .then(res => res.json())
       .then(data => {
         if (data.success && data.clients) {

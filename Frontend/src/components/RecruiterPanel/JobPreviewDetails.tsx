@@ -1,3 +1,4 @@
+import {RequirementSummary} from "../Common/Screening";
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -298,31 +299,7 @@ export default function JobPreviewDetails() {
             </section>
           )}
 
-          {/* Screening Questions */}
-          {job.screeningQuestions && job.screeningQuestions.length > 0 && (
-            <section>
-              <div className="flex items-center gap-2 mb-3">
-                <FileText className="text-teal-500" size={20} />
-                <h3 className="text-lg font-bold text-slate-800">
-                  Screening Questions
-                </h3>
-              </div>
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 space-y-2">
-                {job.screeningQuestions.map(
-                  (question: string, index: number) => (
-                    <div
-                      key={index}
-                      className="flex items-start gap-2 text-sm text-slate-700"
-                    >
-                      <div className="w-1.5 h-1.5 rounded-full bg-slate-400 mt-1" />
-                      <span>{question}</span>
-                    </div>
-                  )
-                )}
-              </div>
-            </section>
-          )}
-
+          {id&&<RequirementSummary id={id}/>}
           {/* Candidate Fields */}
           {job.candidateFields && job.candidateFields.length > 0 && (
             <section>

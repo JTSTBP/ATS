@@ -29,6 +29,7 @@ router.get('/:id/team-profile', protect, async (req, res) => {
 
 // ➕ Create New User
 router.post("/", protect, async (req, res) => {
+  if(req.user.designation!=="Admin")return res.sendStatus(403);
   try {
     const { name, email, designation, password, reporter, secondary_managers, isAdmin, personalEmail, phoneNumber, phone, department, joinDate, dateOfJoining, dateOfBirth, appPassword } = req.body;
 
@@ -154,7 +155,7 @@ router.get("/", async (req, res) => {
   }
 });
 
-router.put("/:id", protect, async (req, res) => {
+router.put("/:id", protect, require("../services/businessAccess").guardAccount, async (req, res) => {
   if ((req.body.joinDate !== undefined || req.body.dateOfJoining !== undefined) && req.user.designation !== 'Admin' && !req.user.isAdmin) {
     return res.status(403).json({ message: 'Only admins can change the date of joining.' });
   }
@@ -215,7 +216,7 @@ router.put("/:id", protect, async (req, res) => {
 
 
 // delete
-router.delete("/:id", async (req, res) => {
+router.delete("/:id", protect, require("../services/businessAccess").guardAccount, async (req, res) => {
   const userId = req.params.id;
 
   try {
@@ -233,7 +234,7 @@ router.delete("/:id", async (req, res) => {
 });
 
 // 🔄 Toggle User Status (Enable/Disable)
-router.patch("/:id/toggle-status", async (req, res) => {
+router.patch("/:id/toggle-status", protect, require("../services/businessAccess").guardAccount, async (req, res) => {
   try {
     const { disabledBy } = req.body;
     const user = await User.findById(req.params.id);

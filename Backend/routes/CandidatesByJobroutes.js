@@ -1,3 +1,5 @@
+const recovery=require('../services/recovery')
+const guard=[require('../middleware/authMiddleware').protect,recovery.handle(recovery.scope), recovery.handle(async(req,res,next)=>{await recovery.visible(req,req.params.id||req.params.candidateId);next()})]
 const express = require("express");
 const mongoose = require("mongoose");
 const Candidate = require("../models/CandidatesByJob");
@@ -55,7 +57,7 @@ const candidateListLookups = [
   // Lookup Client (via Job)
   {
     $lookup: {
-      from: "clients",
+      from: "clients", pipeline:[{$project:{companyName:1,clientName:1,name:1,logo:1,industry:1}}],
       localField: "job.clientId",
       foreignField: "_id",
       as: "client"
@@ -289,7 +291,7 @@ router.get("/", async (req, res) => {
     });
 
     // Base Match Stage (for direct fields)
-    const matchStage = {};
+    const matchStage = req.query.activeList==="1"?{pipelineArchivedAt:null}:{};
 
     // Apply status inside pagination facets so sibling status totals remain visible.
     const statusMatch = buildCandidateTabMatch(status);
@@ -584,12 +586,18 @@ router.post("/", upload.single("resume"), async (req, res) => {
     }
 
     // 3️⃣ Create the candidate if no duplicates found
+    const screening = require('../services/pipelineRules').answersFor({dynamicFields:parsedFields},job.screeningQuestions);
+    if(require('../services/workflow').missing(job,screening).length){
+      if(req.file) await deleteFile(req.file.location || req.file.path);
+      return res.status(400).json({success:false,message:'Complete the required screening answers before submitting.'});
+    }
     const candidate = new Candidate({
       jobId: req.body.jobId,
       createdBy: req.body.createdBy,
       linkedinUrl: req.body.linkedinUrl,
       portfolioUrl: req.body.portfolioUrl,
       notes: req.body.notes,
+      screening,
       dynamicFields: parsedFields,
       resumeUrl: req.file ? (req.file.location || req.file.path) : null, // S3 URL or local path
     });
@@ -740,6 +748,7 @@ router.get("/role-based-candidates", (req, res, next) => {
     // 2️⃣ Construct Match Query
     const matchStage = requirementId ? { jobId: new mongoose.Types.ObjectId(requirementId) } : {};
 
+    if(req.query.activeList==="1")matchStage.pipelineArchivedAt=null;
     // A. Visibility Filter (Admin sees all, others strictly by team members)
     if (lowerDesignation !== "admin") {
       if (allowedUserIds && allowedUserIds.length > 0) {
@@ -958,7 +967,7 @@ router.get("/user/:userId", async (req, res) => {
     });
 
     // 1️⃣ Base Query: Candidates created by this user
-    const query = { createdBy: userId };
+    const query = { createdBy: userId, ...(req.query.activeList==="1"&&{pipelineArchivedAt:null}) };
 
     // 2️⃣ Filter by Status
     if (status && status !== "all" && status !== "All Status") {
@@ -1071,7 +1080,7 @@ router.get("/user/:userId", async (req, res) => {
             { $unwind: "$jobId" },
             {
               $lookup: {
-                from: "clients",
+                from: "clients", pipeline:[{$project:{companyName:1,clientName:1,name:1,logo:1,industry:1}}],
                 localField: "jobId.clientId",
                 foreignField: "_id",
                 as: "jobId.clientId"
@@ -1150,7 +1159,7 @@ router.get("/job/:jobId", async (req, res) => {
 });
 
 // 🟡 Update candidate details
-router.put("/:id", upload.single("resume"), async (req, res) => {
+router.put("/:id", ...guard, upload.single("resume"), async (req, res) => {
   try {
     const { id } = req.params;
     const parsedFields = req.body.dynamicFields
@@ -1268,11 +1277,11 @@ router.put("/:id", upload.single("resume"), async (req, res) => {
         newValue: 'New resume uploaded'
       });
 
-      // Delete old resume file (S3 or local)
-      await deleteFile(existingCandidate.resumeUrl);
+      // Preserve old resume file (S3 or local)
+      await recovery.snapshot(req,'resumeUrl');
     }
 
-    // 4️⃣ Update the candidate if no duplicates found
+    if(existingCandidate.notes && req.body.notes!==undefined && existingCandidate.notes!==req.body.notes)await recovery.snapshot(req,'notes')
     const updateData = {
       jobId: req.body.jobId,
       createdBy: req.body.createdBy,
@@ -1347,17 +1356,27 @@ router.put("/:id", upload.single("resume"), async (req, res) => {
 // ... existing update route ...
 
 // 🔁 Update candidate status only
-router.patch("/:id/status", offerLetterUpload.single("offerLetter"), async (req, res) => {
+const updateCandidateStatus = async (req, res) => {
   try {
     const { atsScore, status, role, interviewStage, stageStatus, stageNotes, joiningDate, selectionDate, expectedJoiningDate, rejectedBy, droppedBy, rejectionReason, comment, stageNameForHistory } = req.body;
 
+    if(status==='Rejected'&&(typeof rejectionReason!=='string'||!rejectionReason.trim()))return res.status(400).json({message:'Choose a rejection reason before saving.'})
     // Get existing candidate to detect changes
-    const existingCandidate = await Candidate.findById(req.params.id).populate('jobId', 'title');
+    const existingCandidate = await Candidate.findById(req.params.id).populate('jobId', 'title screeningQuestions screeningRules');
     if (!existingCandidate) {
       return res.status(404).json({
         success: false,
         message: "Candidate not found",
       });
+    }
+
+    const rules = require('../services/pipelineRules');
+    if (['Shortlisted','Interviewed'].includes(status) && existingCandidate.status !== 'Interviewed' &&
+        require('../services/workflow').missing(existingCandidate.jobId||{}, rules.answersFor(existingCandidate, existingCandidate.jobId?.screeningQuestions)).length) {
+      return res.status(409).json({success:false, message:'Complete mandatory questions in Candidates before advancing this candidate.'});
+    }
+    if (req.pipelineVersion && (existingCandidate.updatedAt?.getTime() !== req.pipelineVersion.getTime() || existingCandidate.pipelineArchivedAt)) {
+      return res.status(409).json({message:'Candidate changed. Refresh the pipeline.'});
     }
 
     // Debug logging
@@ -1443,6 +1462,10 @@ router.patch("/:id/status", offerLetterUpload.single("offerLetter"), async (req,
     }
 
     const updateData = { status, UpdatedStatusBy: role };
+    if (existingCandidate.status !== status || (interviewStage && interviewStage !== existingCandidate.interviewStage)) {
+      updateData.pipelineStageAt = new Date();
+      updateData.pipelineArchivedAt = null;
+    }
 
     if (atsScore !== undefined) {
       const score = typeof atsScore === "string" && atsScore.trim() ? Number(atsScore) : NaN;
@@ -1460,7 +1483,7 @@ router.patch("/:id/status", offerLetterUpload.single("offerLetter"), async (req,
       updateData.notes = comment;
     }
 
-    // Handle RejectedBy and File Deletion
+    // Preserve files on rejection
     if (status === "Rejected") {
       if (rejectedBy) {
         updateData.rejectedBy = rejectedBy;
@@ -1469,17 +1492,7 @@ router.patch("/:id/status", offerLetterUpload.single("offerLetter"), async (req,
         updateData.rejectionReason = rejectionReason;
       }
 
-      // Delete files (resume, offer letter) if candidate is rejected
-      if (existingCandidate.resumeUrl) {
-        console.log('🗑️ Deleting candidate resume due to rejection');
-        await deleteFile(existingCandidate.resumeUrl);
-        updateData.resumeUrl = null;
-      }
-      if (existingCandidate.offerLetter) {
-        console.log('🗑️ Deleting candidate offer letter due to rejection');
-        await deleteFile(existingCandidate.offerLetter);
-        updateData.offerLetter = null;
-      }
+
     }
 
     // Handle DroppedBy
@@ -1511,8 +1524,8 @@ router.patch("/:id/status", offerLetterUpload.single("offerLetter"), async (req,
           size: req.file.size
         });
 
-        // Delete old offer letter file (S3 or local)
-        await deleteFile(existingCandidate.offerLetter);
+        // Preserve old offer letter file (S3 or local)
+        await recovery.snapshot(req,'offerLetter');
 
 
         updateData.offerLetter = req.file.location || req.file.path; // S3 URL or local path
@@ -1579,6 +1592,7 @@ router.patch("/:id/status", offerLetterUpload.single("offerLetter"), async (req,
 
     // Always add to statusHistory
     const statusHistoryEntry = {
+      pipelineLabel: rules.stage({status,interviewStage:interviewStage ?? existingCandidate.interviewStage,rejectedBy}),
       status,
       comment: req.body.comment || "",
       joiningDate: status === "Joined" ? joiningDate : undefined,
@@ -1594,14 +1608,15 @@ router.patch("/:id/status", offerLetterUpload.single("offerLetter"), async (req,
     }
     updateData.$push.statusHistory = statusHistoryEntry;
 
-    const updatedCandidate = await Candidate.findByIdAndUpdate(
-      req.params.id,
+    const updatedCandidate = await Candidate.findOneAndUpdate(
+      { _id:req.params.id, ...(req.pipelineVersion && { updatedAt:req.pipelineVersion, pipelineArchivedAt:null }) },
       updateData,
       { new: true }
     )
       .populate("jobId", "title")
       .populate("statusHistory.updatedBy", "name email");
 
+    if (!updatedCandidate) return res.status(409).json({message:'Candidate changed. Refresh the pipeline.'});
     // Activity Log
     // Activity Log
     logActivity(
@@ -1662,7 +1677,10 @@ router.patch("/:id/status", offerLetterUpload.single("offerLetter"), async (req,
       .status(500)
       .json({ success: false, message: "Failed to update status" });
   }
-});
+};
+router.patch("/:id/status", ...guard, offerLetterUpload.single("offerLetter"), updateCandidateStatus);
+router.updateCandidateStatus = updateCandidateStatus;
+
 
 // 💬 Add standalone comment
 router.post("/:id/comments", async (req, res) => {
@@ -1725,9 +1743,10 @@ router.post("/:id/comments", async (req, res) => {
 });
 
 // 🗑️ Delete standalone comment
-router.delete("/:candidateId/comments/:commentId", async (req, res) => {
+router.delete("/:candidateId/comments/:commentId", ...guard, async (req, res) => {
   try {
     const { candidateId, commentId } = req.params;
+    await recovery.snapshot(req,'comments');
 
     const updatedCandidate = await Candidate.findByIdAndUpdate(
       candidateId,
@@ -1758,7 +1777,7 @@ router.delete("/:candidateId/comments/:commentId", async (req, res) => {
 });
 
 // 🧹 Clear candidate notes (Remarks)
-router.patch("/:id/clear-notes", async (req, res) => {
+router.patch("/:id/clear-notes", ...guard, async (req, res) => {
   try {
     const { id } = req.params;
     const { role } = req.body;
@@ -1768,6 +1787,7 @@ router.patch("/:id/clear-notes", async (req, res) => {
       return res.status(404).json({ success: false, message: "Candidate not found" });
     }
 
+    await recovery.snapshot(req,'notes');
     const oldNotes = candidate.notes;
     candidate.notes = "";
     await candidate.save();
@@ -1801,68 +1821,8 @@ router.patch("/:id/clear-notes", async (req, res) => {
 });
 
 // ❌ Delete candidate
-router.delete("/:id/:role", async (req, res) => {
-  try {
-    // 1. Find the candidate first
-    const candidate = await Candidate.findById(req.params.id);
+router.delete("/:id/:role", ...guard, recovery.removeCandidate);
 
-    if (!candidate) {
-      return res.status(404).json({
-        success: false,
-        message: "Candidate not found",
-      });
-    }
-
-    const jobId = candidate.jobId; // store jobId before deletion
-
-
-    // Delete associated files (resume and offer letter) - S3 or local
-    await deleteFile(candidate.resumeUrl);
-    await deleteFile(candidate.offerLetter);
-
-    // 2. Delete the candidate
-    await Candidate.findByIdAndDelete(req.params.id);
-    // Activity Log
-    logActivity(
-      req.params.role,
-      "deleted",
-      "candidate",
-      `Deleted candidate`,
-      req.params.id,
-      "CandidateByJob",
-      {
-        actionType: "candidate_deleted",
-        candidateId: req.params.id,
-        jobId,
-        previousValue: candidate.status,
-        metadata: {
-          candidateName: candidate.dynamicFields?.candidateName || candidate.dynamicFields?.CandidateName || "",
-          status: candidate.status,
-        },
-      }
-    );
-
-    // 3. Decrease candidate count in the corresponding job
-    if (jobId) {
-      await Job.findByIdAndUpdate(
-        jobId,
-        { $inc: { candidateCount: -1 } },
-        { new: true }
-      );
-    }
-
-    res.json({
-      success: true,
-      message: "Candidate deleted successfully",
-    });
-  } catch (error) {
-    console.error("Error deleting candidate:", error);
-    res.status(500).json({
-      success: false,
-      message: "Failed to delete candidate",
-    });
-  }
-});
 
 // 📧 Send Candidate Email (Supports Multiple)
 router.post("/send-email", async (req, res) => {

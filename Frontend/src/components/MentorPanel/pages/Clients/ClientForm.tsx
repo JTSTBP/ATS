@@ -2,6 +2,7 @@ import "./partners-design.css";
 import React, { useState } from 'react';
 import { X, Trash2, Upload, Image as ImageIcon } from 'lucide-react';
 import { toast } from 'react-toastify';
+import {useBusiness} from "../../../Common/Business";
 import { useAuth } from '../../../../context/AuthProvider';
 import { useClientsContext } from '../../../../context/ClientsProvider';
 import { getImageUrl } from '../../../../utils/imageUtils';
@@ -58,7 +59,8 @@ const INDIAN_STATES = [
 
 export const ClientForm: React.FC<ClientFormProps> = ({ onClose, onSuccess, initialData }) => {
     const { user } = useAuth();
-    const isFinance = user?.role === 'Finance' || user?.designation === 'Finance';
+    const {owner}=useBusiness();
+    const isFinance = user?.designation === 'Finance';
     const { createClient, updateClient, bdExecutives, fetchBDExecutives } = useClientsContext();
     const [formData, setFormData] = useState<ClientFormData>(initialData || {
         companyName: '',
@@ -83,7 +85,7 @@ export const ClientForm: React.FC<ClientFormProps> = ({ onClose, onSuccess, init
     const steps = [
         { key: "brand", label: "Brand & General Info", title: "Brand & General Information", description: "Logo, basic profile & overview" },
         { key: "contract", label: "Contract & Leadership", title: "Contract & Leadership", description: "Lead executive & fee terms" },
-        ...(user?.designation !== "Mentor" ? [{ key: "billing", label: "Billing Locations & Tax", title: "Billing Locations & Tax", description: "Primary & additional sites" }] : []),
+        ...(owner ? [{ key: "billing", label: "Billing Locations & Tax", title: "Billing Locations & Tax", description: "Primary & additional sites" }] : []),
         { key: "contacts", label: "Stakeholder Directory", title: "Stakeholder Directory & Review", description: "Contacts & confirmation" },
     ];
     const current = steps[step];
@@ -406,7 +408,7 @@ export const ClientForm: React.FC<ClientFormProps> = ({ onClose, onSuccess, init
                             )}
 
                             <div hidden={current.key !== "billing"} data-partner-step="billing">
-                    {user?.designation !== 'Mentor' && (
+                    {owner && (
                                 <div className="sm:col-span-2 border-t border-slate-100 pt-8 mt-4">
                                     <label className="block text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-6 px-1">Contract details</label>
                                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
@@ -460,7 +462,7 @@ export const ClientForm: React.FC<ClientFormProps> = ({ onClose, onSuccess, init
                         </div>
                     </div>
 
-                    {user?.designation !== 'Mentor' && (
+                    {owner && (
                         <div className="space-y-6">
                             {/* Primary Billing Location */}
                             <div className="space-y-6">

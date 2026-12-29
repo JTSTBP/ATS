@@ -1,0 +1,144 @@
+.iv {
+  color: #172b4d;
+  background: white;
+  border: 1px solid #dbe5f0;
+  padding: 18px;
+  border-radius: 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.iv h1 {
+  font-size: 21px;
+  font-weight: 750;
+  letter-spacing: -0.45px;
+}
+.iv h2 {
+  font-size: 16px;
+  font-weight: 700;
+}
+.iv small {
+  font-size: 12px;
+  font-weight: 600;
+  color: #506787;
+}
+.iv p {
+  margin: 6px 0;
+  color: #495d75;
+}
+.iv button,
+.iv a {
+  display: inline-block;
+  color: #174eac;
+  padding: 7px 11px;
+  border-radius: 9px;
+  background: #edf4ff;
+  font-weight: 600;
+  cursor: pointer;
+  margin: 3px 0;
+}
+.iv button:hover,
+.iv a:hover {
+  background: #dbeafe;
+}
+.iv button.primary {
+  background: #1751bb;
+  color: white;
+}
+.iv button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.iv-bar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.iv .iv-bar {
+  margin: 12px 0;
+}
+.iv label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: capitalize;
+  color: #475b74;
+  margin: 4px 0;
+}
+.iv input:not([type="radio"]),
+.iv select,
+.iv textarea {
+  display: block;
+  width: 100%;
+  border: 1px solid #cfdae8;
+  border-radius: 8px;
+  padding: 8px;
+  background: white;
+  font-size: 14px;
+  font-weight: 400;
+  text-transform: none;
+  color: #192e50;
+}
+.iv .iv-bar select {
+  max-width: 190px;
+}
+.iv-grid,
+.iv-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+  gap: 12px;
+}
+.iv section,
+.iv details,
+.iv article {
+  background: #f6f9fd;
+  padding: 14px;
+  border-radius: 12px;
+  margin: 12px 0;
+}
+.iv article {
+  border-left: 4px solid #4980e7;
+  margin: 4px 0;
+}
+.iv article.confirmed {
+  border-color: #089578;
+}
+.iv article.urgent {
+  border-color: #dd8908;
+  background: #fffaeb;
+}
+.iv summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.iv-dialog {
+  width: min(94vw, 680px);
+  max-height: 90dvh;
+  margin: auto;
+  box-shadow: 0 20px 80px #172b4d35;
+}
+.iv-dialog::backdrop {
+  background: #12243b70;
+}
+.iv [role="alert"] {
+  color: #9f2424;
+  background: #fff2ee;
+  padding: 10px;
+  position: sticky;
+  top: 0;
+}
+.iv-public {
+  max-width: 560px;
+  margin: 6vh auto;
+}
+.iv th,
+.iv td {
+  padding: 10px;
+  text-align: left;
+  border-bottom: 1px solid #dbe5f0;
+  white-space: nowrap;
+}
+.iv th {
+  background: #edf4ff;
+}

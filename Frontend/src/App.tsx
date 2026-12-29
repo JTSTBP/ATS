@@ -62,10 +62,13 @@ const UploadSourceCandidatePage = lazy(() => import("./components/RecruiterPanel
 
 const Profile = lazy(() => import("./components/RecruiterPanel/Profile"));
 
+import {BusinessProvider} from "./components/Common/Business";
+import {useAuth as useBusinessAccount} from "./context/AuthProvider";
 function App() {
+ const account=useBusinessAccount().user;
   return (
     <>
-      <Router>
+      <BusinessProvider key={account?._id||"guest"}><Router>
         <Suspense fallback={<div style={{ display: 'flex', height: '100vh', alignItems: 'center', justifyContent: 'center' }}>Loading...</div>}>
           <Routes>
             <Route path="/login" element={<Login />} />
@@ -216,7 +219,7 @@ function App() {
             <Route path="*" element={<Navigate to="/login" replace />} />
           </Routes>
         </Suspense>
-      </Router>
+      </Router></BusinessProvider>
 
       <ToastContainer
         position="top-right"

@@ -1,3 +1,4 @@
+import {AnswerFields,questions} from "../Common/Screening";
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { X, Upload, FileText, CheckCircle } from "lucide-react";
@@ -303,20 +304,7 @@ export default function UploadCandidateModal({ job, onClose }: UploadCandidateMo
                                 <div className="space-y-4 mb-6 pt-4 border-t border-slate-100">
                                     <h4 className="font-semibold text-slate-800 text-sm mb-3">Screening Questions</h4>
                                     <div className="space-y-4">
-                                        {job.screeningQuestions.map((question, index) => (
-                                            <div key={index}>
-                                                <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                                                    {question}
-                                                </label>
-                                                <textarea
-                                                    value={screeningAnswers[`question_${index}`] || ""}
-                                                    onChange={(e) => handleScreeningChange(`question_${index}`, e.target.value)}
-                                                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all"
-                                                    placeholder="Candidate's answer..."
-                                                    rows={2}
-                                                />
-                                            </div>
-                                        ))}
+                                        <AnswerFields rules={questions(job)} values={questions(job).map((_,i)=>screeningAnswers['question_'+i]||'')} change={(i,v)=>handleScreeningChange('question_'+i,v)}/>
                                     </div>
                                 </div>
                             )}

@@ -1,5 +1,6 @@
 import { Menu, User, LogOut, Bell } from 'lucide-react';
 import logo from '../../images/logo.png';
+import {useDesktopAlerts} from '../Common/DesktopAlerts';
 import SupervisorInbox from '../Common/SupervisorInbox';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -54,6 +55,10 @@ export default function Navbar({ toggleSidebar }: NavbarProps) {
   const replyUser = useRef(user?._id);
   replyUser.current = user?._id;
   const isRecruiter = user?.designation === 'Recruiter';
+  const {active:desktop,deliver,controls}=useDesktopAlerts(user?._id||'',isRecruiter,channel=>{
+    setShowNotifications(channel==='replies');
+    if(channel==='alerts')navigate('/'+user?.designation+'/candidates?view=late')
+  })
   const replyApi = `${import.meta.env.VITE_BACKEND_URL}/api/email-replies`;
 
   const fetchReplies = useCallback(async (signal?: AbortSignal) => {
@@ -63,6 +68,7 @@ export default function Navbar({ toggleSidebar }: NavbarProps) {
     try {
       const { data } = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/email-replies`, { signal });
       if (!signal?.aborted && replyUser.current === user._id && requestId === replyRequest.current) {
+        deliver('replies',(data.notifications||[]).filter((r:ReplyNotification)=>!r.readAt).map((r:ReplyNotification)=>({category:'reply',key:r.sequenceId+'.'+r.receivedAt})))
         setReplies(data.notifications || []); setReplyUnreadCount(data.unreadCount || 0); setReplyError('');
       }
     } catch {
@@ -70,18 +76,18 @@ export default function Navbar({ toggleSidebar }: NavbarProps) {
     } finally {
       if (!signal?.aborted && replyUser.current === user._id && requestId === replyRequest.current) setReplyLoading(false);
     }
-  }, [user?._id, user?.designation]);
+  }, [user?._id, user?.designation, deliver]);
 
   useEffect(() => {
     const controller = new AbortController();
     setReplies([]); setReplyUnreadCount(0); setReplyError(''); setReplyLoading(false);
     if (!isRecruiter) return () => controller.abort();
-    const refresh = () => { if (document.visibilityState === 'visible') void fetchReplies(controller.signal); };
+    const refresh = () => { if (desktop || document.visibilityState === 'visible') void fetchReplies(controller.signal); };
     void fetchReplies(controller.signal);
     const interval = window.setInterval(refresh, 30000);
     window.addEventListener('focus', refresh);
     return () => { controller.abort(); window.clearInterval(interval); window.removeEventListener('focus', refresh); };
-  }, [fetchReplies, isRecruiter]);
+  }, [fetchReplies, isRecruiter, desktop]);
 
   const markRepliesRead = async (sequenceId?: string) => {
     if (replyBusy) return;
@@ -103,6 +109,7 @@ export default function Navbar({ toggleSidebar }: NavbarProps) {
     navigate('/login');
   };
 
+  const [activityPartial,setActivityPartial]=useState(false);
   const fetchActivities = useCallback(async () => {
     if (!user?._id) return;
 
@@ -116,6 +123,7 @@ export default function Navbar({ toggleSidebar }: NavbarProps) {
       );
 
       if (!response.data.success) throw new Error("Unable to load recent activity");
+      setActivityPartial(Boolean(response.data.sourcingUnavailable));
       setActivities(response.data.activities);
     } catch (error) {
       setActivityError(true);
@@ -198,7 +206,43 @@ export default function Navbar({ toggleSidebar }: NavbarProps) {
     const activityDate = new Date(activity.createdAt);
     return activityDate > lastViewed;
   });
-  const unreadCount = unreadActivities.length + replyUnreadCount;
+  const [alerts, setAlerts] = useState<{_id:string; count:number}[]>([]);
+  const [alertFailed,setAlertFailed] = useState(false);
+  const [sourcingPartial,setSourcingPartial] = useState(false);
+  const [checkingAlerts,setCheckingAlerts] = useState(false);
+  useEffect(() => {
+    setAlerts([]);
+    setAlertFailed(false);
+    setSourcingPartial(false);
+    setCheckingAlerts(false);
+    if (!user?._id || !['Admin','Mentor','Manager','Recruiter'].includes(user.designation)) return;
+    const controller = new AbortController();
+    let busy = false;
+    const check = async (event?:Event) => {
+      if (busy || (document.hidden && !desktop)) return;
+      busy = true;
+      setCheckingAlerts(true);
+      try {
+        const {data} = await axios.get(import.meta.env.VITE_BACKEND_URL + '/api/pipeline/alerts', {signal:controller.signal,params:{desktop:desktop?1:undefined,retry:event?.type==="retry-alerts"?1:undefined}});
+        if (!controller.signal.aborted) { deliver('alerts',data.events); setAlerts(data.counts||[]); setAlertFailed(false); setSourcingPartial(Boolean(data.sourcingUnavailable)); if(event?.type==='retry-alerts'&&!data.sourcingUnavailable)void fetchActivities(); }
+      } catch { if (!controller.signal.aborted) setAlertFailed(true); }
+      finally { busy = false; if(!controller.signal.aborted)setCheckingAlerts(false); }
+    };
+    void check();
+    const timer = window.setInterval(check, 300000);
+    document.addEventListener('visibilitychange',check);
+    window.addEventListener('retry-alerts',check);
+    window.addEventListener('pipeline-change',check);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange',check);
+      window.removeEventListener('retry-alerts',check);
+      window.removeEventListener('pipeline-change',check);
+    };
+  }, [user?._id,user?.designation,desktop,deliver,fetchActivities]);
+  const escalationCount = alerts.reduce((n,a)=>n+a.count,0);
+  const unreadCount = unreadActivities.length + replyUnreadCount + escalationCount;
 
   return (
     <nav className="bg-white shadow-md border-b border-slate-200">
@@ -226,7 +270,7 @@ export default function Navbar({ toggleSidebar }: NavbarProps) {
           </div>
 
           <button
-            aria-label={`Notifications (${unreadCount} unread)`}
+            aria-label={`Notifications (${unreadCount} pending)`}
             aria-expanded={showNotifications}
             onClick={() => {
               if (showNotifications) {
@@ -261,18 +305,29 @@ export default function Navbar({ toggleSidebar }: NavbarProps) {
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -10 }}
-                className="absolute right-0 top-14 w-[300px] bg-white rounded-lg shadow-xl border border-slate-200 overflow-hidden z-50"
+                className="absolute right-0 top-14 w-[360px] max-w-[calc(100vw-5rem)] bg-white rounded-lg shadow-xl border border-slate-200 overflow-hidden z-50"
               >
                 <div className="p-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
                   <h3 className="font-semibold text-slate-800">Notifications</h3>
                   <div className="flex items-center gap-2">
                     <span className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded-full font-medium">
-                      {unreadCount} new
+                      {unreadCount.toLocaleString("en-IN")} pending
                     </span>
                   </div>
                 </div>
 
                 <div className="max-h-96 overflow-y-auto">
+                  {user&&['Admin','Recruiter','Mentor','Manager'].includes(user.designation)&&controls}
+                  {(alertFailed || sourcingPartial || activityPartial) && <div role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-950">
+                    {alertFailed ? "Couldn’t refresh recruitment alerts. Counts may be out of date." : sourcingPartial ? "Candidate Sourcing is unavailable. Pending counts exclude sourcing follow-ups." : "Some activity details from Candidate Sourcing are unavailable."}
+                    <button type="button" disabled={checkingAlerts||loading} onClick={()=>{window.dispatchEvent(new Event('retry-alerts'));void fetchActivities()}} className="ml-2 font-semibold underline disabled:opacity-60">{checkingAlerts||loading?'Checking…':'Retry'}</button>
+                  </div>}
+                  {escalationCount > 0 && <button className="w-full border-b bg-amber-50 p-4 text-left text-sm text-amber-950 hover:bg-amber-100"
+                    onClick={() => { closeNotifications(); navigate('/' + user?.designation + '/candidates?view=late'); }}>
+                    <strong>Recruitment alerts · {escalationCount}</strong>
+                    <span className="block text-xs my-1">{alerts.map(a => a._id + ' (' + a.count + ')').join(' · ')}</span>
+                    <span className="text-xs font-semibold underline">Review alerts</span>
+                  </button>}
                   {isRecruiter && <section aria-label="Email reply notifications" className="border-b border-slate-200">
                     <div className="flex items-center justify-between gap-2 px-4 pt-3"><h4 className="text-sm font-semibold text-slate-900">Email replies</h4><button type="button" disabled={replyBusy || !replyUnreadCount} onClick={() => void markRepliesRead()} className="min-h-9 text-xs font-semibold text-blue-700 disabled:opacity-50">Mark all read</button></div>
                     <p className="px-4 pb-2 text-xs text-slate-500">Response status only, including automatic replies. Read messages in Outlook.</p>

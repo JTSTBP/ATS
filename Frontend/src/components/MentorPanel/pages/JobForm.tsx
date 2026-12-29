@@ -1,3 +1,5 @@
+import {api, ScreeningEditor, questionError} from "../../Common/Screening";
+import axios from "axios";
 import { createPortal } from "react-dom";
 import "./requirements-design.css";
 import { useState, useEffect } from "react";
@@ -61,8 +63,9 @@ type Job = {
   recruiterDetails?: { name: string; email: string; phone: string };
   brandingOptions?: { isFeatured: boolean; isHighlighted: boolean };
   screeningQuestions?: string[];
+  reviewGuide?:string[]; screeningRules?:any[]; priority?:string; closureDate?:string; escalationHours?:Record<string,number[]>;
   teamMembers?: string[];
-  stages: { name: string; responsible: string; mandatory?: boolean }[];
+  stages: { name: string; responsible: string; mandatory?: boolean; mode?:string; duration?:number; sla?:number; panel?:string; prep?:string; guide?:string; criteria?:string }[];
   assignedRecruiters?: (string | { _id: string; name: string })[];
   assignedMentors?: (string | { _id: string; name: string })[];
   leadRecruiter?: string | { _id: string; name: string };
@@ -461,12 +464,20 @@ export const JobForm = ({ job, onClose }: JobFormProps) => {
     return null;
   };
 
+  useEffect(()=>{
+    if(!job?._id)return;
+    const ctrl=new AbortController();
+    axios.get(api+'/requirement/'+job._id,{signal:ctrl.signal}).then(({data})=>{
+      if(!ctrl.signal.aborted)setFormData(prev=>({...prev,reviewGuide:data.job.reviewGuide||[],screeningRules:data.job.screeningRules,priority:data.job.priority,closureDate:data.job.closureDate,escalationHours:data.job.escalationHours,screeningGuidelines:data.job.screeningGuidelines}))
+    }).catch(()=>{});
+    return ()=>ctrl.abort()
+  },[job?._id]);
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError("");
 
-    const validationError = validateForm();
+    const validationError = validateForm() || questionError(formData);
     if (validationError) {
       setError(validationError);
       setLoading(false);
@@ -1301,6 +1312,16 @@ export const JobForm = ({ job, onClose }: JobFormProps) => {
                         </Tooltip>
                       </Grid>
                     </Grid>
+                    {!/^profiles? shared$/i.test(stage.name.trim()) && <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                    {(["mode","duration","panel","criteria","prep","sla"] as const).map((key,i)=>{
+                      const numeric=key==="duration"||key==="sla"
+                      const update=(v:string)=>setFormData(prev=>({...prev,stages:prev.stages.map((s,n)=>n===index?{...s,[key]:numeric?(v?Number(v):undefined):v}:s)}))
+                      return <label className="text-sm text-slate-700" key={key}>{["Mode","Duration (minutes)","Panel (comma separated)","Rating criteria (comma separated)","Candidate preparation","Feedback due (working hours)"][i]}
+                      {key==="mode"?<select className="block w-full rounded border p-2" value={stage.mode||"Video"} onChange={e=>update(e.target.value)}>{["Video","Phone","In person"].map(v=><option key={v}>{v}</option>)}</select>:<input className="block w-full rounded border p-2" type={numeric?"number":"text"} min={key==="sla"?1:5} max={key==="sla"?720:240} placeholder={numeric?(key==="sla"?"12":"30"):""} value={stage[key]??""} onChange={e=>update(e.target.value)}/>}</label>
+                    })}
+                    <label className="sm:col-span-3 text-sm">Interview guide · One question per rating criterion, in the same order. Use ATS emails in Panel for independent reviews.
+                    <textarea className="block w-full rounded border p-2" maxLength={4000} value={stage.guide||""} onChange={e=>{const guide=e.target.value;setFormData(prev=>({...prev,stages:prev.stages.map((s,n)=>n===index?{...s,guide}:s)}))}}/></label>
+                    </div>}
                   </Card>
                 </Grid>
               ))}
@@ -1476,117 +1497,7 @@ export const JobForm = ({ job, onClose }: JobFormProps) => {
                 Screening Questions
               </h4>
 
-              <p className="text-sm text-gray-600 mb-2">
-                Select from pre-defined questions or add your own custom
-                questions below.
-              </p>
-
-              {/* Pre-defined questions */}
-              <div className="space-y-2 mb-4">
-                {[
-                  "Why are you interested in this role?",
-                  "What is your notice period?",
-                  "What are your salary expectations?",
-                  "Do you have experience with remote work?",
-                  "Are you legally authorized to work in this country?",
-                ].map((q) => (
-                  <label
-                    key={q}
-                    className="flex items-center gap-2 text-gray-700"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={formData.screeningQuestions?.includes(q)}
-                      onChange={() => {
-                        setFormData((prev) => ({
-                          ...prev,
-                          screeningQuestions: (prev.screeningQuestions || []).includes(q)
-                            ? (prev.screeningQuestions || []).filter((ques) => ques !== q)
-                            : [...(prev.screeningQuestions || []), q],
-                        }));
-                      }}
-                    />
-                    {q}
-                  </label>
-                ))}
-              </div>
-
-              {/* Add custom question */}
-              <div className="flex gap-2 items-center mb-4">
-                <input
-                  type="text"
-                  placeholder="Add custom question..."
-                  id="customQuestion"
-                  className="flex-1 px-3 py-2 border rounded-lg"
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      const value = e.currentTarget.value.trim();
-                      if (value) {
-                        setFormData((prev) => ({
-                          ...prev,
-                          screeningQuestions: [
-                            ...(prev.screeningQuestions || []),
-                            value,
-                          ],
-                        }));
-                        e.currentTarget.value = "";
-                      }
-                    }
-                  }}
-                />
-                <button
-                  type="button"
-                  className="px-3 py-2 bg-green-600 text-white rounded-lg"
-                  onClick={() => {
-                    const input = document.getElementById(
-                      "customQuestion"
-                    ) as HTMLInputElement;
-                    const value = input.value.trim();
-                    if (value) {
-                      setFormData((prev) => ({
-                        ...prev,
-                        screeningQuestions: [
-                          ...(prev.screeningQuestions || []),
-                          value,
-                        ],
-                      }));
-                      input.value = "";
-                    }
-                  }}
-                >
-                  Add
-                </button>
-              </div>
-
-              {/* Display selected questions */}
-              <div className="flex flex-wrap gap-2">
-                {formData.screeningQuestions?.map((q, index) => (
-                  <div
-                    key={index}
-                    className="bg-gray-100 px-3 py-1 rounded-full flex items-center gap-2"
-                  >
-                    <span>{q}</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setFormData((prev) => ({
-                          ...prev,
-                          screeningQuestions: (prev.screeningQuestions || []).filter((_, i) => i !== index),
-                        }))
-                      }
-                      className="text-red-500 hover:text-red-700"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ))}
-                {formData.screeningQuestions?.length === 0 && (
-                  <p className="text-gray-500 text-sm">
-                    No questions added yet.
-                  </p>
-                )}
-              </div>
+              <ScreeningEditor data={formData} change={patch=>setFormData(prev=>({...prev,...patch}))}/>
             </>
           )}
 

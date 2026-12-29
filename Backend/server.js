@@ -82,12 +82,15 @@ app.get("/", (req, res) => {
 });
 
 // ===== Routes =====
+require("./services/businessAccess").install(app);
 app.use("/api/users", userRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/leaves", leaveRoutes);
 app.use("/api/payroll", require("./routes/Payrollroutes"));
 app.use("/api/jobs", jobRoutes);
 app.use("/api/CandidatesJob", CandidatesJob);
+app.use("/api/recovery",require("./routes/Recovery"));
+app.use("/api/pipeline", require("./routes/Pipeline"));
 
 app.use("/api/clients", clientRoutes);
 app.use("/api/sessions", sessionRoutes);
@@ -130,7 +133,10 @@ const connectDB = async () => {
     );
     startMonthlyAttendanceScheduler();
     startCeoDailyReportScheduler();
+    require("./routes/Recovery").start();
     startEmailSequenceWorker();
+    require("./services/deliveryDigest").start();
+    require("./services/interviewReminders").start();
   } catch (error) {
     console.error("❌ MongoDB Connection Error:", error.message);
     

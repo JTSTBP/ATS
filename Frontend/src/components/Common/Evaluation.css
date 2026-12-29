@@ -1,0 +1,64 @@
+.eval-sheet,
+.eval-guide {
+  grid-column: 1/-1;
+  padding: 1rem;
+  border: 1px solid #d8e1ec;
+  border-radius: 12px;
+  background: #fff;
+}
+.eval-sheet h3,
+.eval-sheet h4,
+.eval-compare h4 {
+  font-weight: 700;
+  color: #193960;
+  margin: 0.65rem 0;
+}
+.eval-sheet p,
+.eval-compare p {
+  margin: 0.45rem 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.eval-sheet form,
+.eval-sheet fieldset,
+.eval-guide {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+}
+.eval-sheet fieldset {
+  border-top: 1px solid #dde5f1;
+  padding-top: 0.6rem;
+}
+.eval-summary {
+  padding: 0.75rem;
+  background: #eff6ff;
+  border-radius: 10px;
+  margin: 0.5rem 0;
+}
+dialog.eval-compare {
+  width: min(1180px, 96vw);
+  max-width: 96vw;
+}
+.eval-sheet table,
+.eval-compare table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.eval-compare table {
+  table-layout: fixed;
+  min-width: 580px;
+}
+.eval-sheet :is(th, td),
+.eval-compare :is(th, td) {
+  padding: 0.7rem;
+  text-align: left;
+  vertical-align: top;
+  border: 1px solid #dce5ef;
+  overflow-wrap: anywhere;
+}
+.eval-sheet th,
+.eval-compare th {
+  background: #edf3fb;
+  color: #193960;
+}

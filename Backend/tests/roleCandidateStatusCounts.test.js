@@ -10,6 +10,7 @@ test('role candidate tabs count the visible team across statuses without changin
  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../routes/CandidatesByJobroutes.js'), 'utf8'), {
   module: { exports: {} }, console: { log() {}, error() {} }, Date, RegExp,
   require(name) {
+   if (name === '../services/recovery') return { handle: fn => fn };
    if (name === 'express') return { Router: () => router };
    if (name === 'mongoose') return { Types: { ObjectId: class { constructor(id) { this.id = id; } } } };
    if (name === '../models/Users') return { findById: async () => ({ _id: 'recruiter' }) };

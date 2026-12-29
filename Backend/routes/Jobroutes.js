@@ -33,6 +33,7 @@ router.post("/", jobDescriptionUpload.single("jdFile"), async (req, res) => {
       jobData.jdFileName = req.file.originalname;
     }
 
+    if (jobData.escalationHours && !require('../services/workflow').validLimits(jobData.escalationHours,true)) return res.status(400).json({message:'Check escalation thresholds.'});
     const newJob = new Job(jobData);
     await newJob.save();
 
@@ -371,7 +372,7 @@ router.get("/my-requirements", protect, async (req, res) => {
 
     const [jobs, totalJobs, openJobs] = await Promise.all([
       Job.find(query)
-        .select("title description department location industry requirements employmentType noOfPositions status keySkills salary experience screeningQuestions stages candidateFields jdFile jdFileName clientId createdAt")
+        .select("title description department location industry requirements employmentType noOfPositions status keySkills salary experience screeningQuestions screeningRules priority closureDate screeningGuidelines stages candidateFields jdFile jdFileName clientId createdAt")
         .populate("clientId", "companyName logo websiteUrl")
         .sort({ createdAt: -1, _id: -1 })
         .skip((page - 1) * limit).limit(limit).lean(),
@@ -587,6 +588,7 @@ router.put("/:id", protect, jobDescriptionUpload.single("jdFile"), async (req, r
     if (Array.isArray(updateData.communicationTemplates) && updateData.communicationTemplates.filter(template => template.channel === "WHATSAPP").length > 5) return res.status(400).json({ success: false, message: "Up to five WhatsApp templates are allowed per requirement" });
 
     if (updateData.communicationTemplates !== undefined) validateEmailSequences(updateData.communicationTemplates);
+    if (updateData.escalationHours && !require('../services/workflow').validLimits(updateData.escalationHours,true)) return res.status(400).json({message:'Check escalation thresholds.'});
     const oldJob = await Job.findById(req.params.id);
     if (!oldJob) {
       return res.status(404).json({ success: false, message: "Job not found" });
@@ -596,6 +598,10 @@ router.put("/:id", protect, jobDescriptionUpload.single("jdFile"), async (req, r
     const isMentorAssignment = req.user.designation === "Mentor" && (updateData.assignedRecruiters !== undefined || updateData.leadRecruiter !== undefined);
     if (req.user.designation === "Mentor" && !(oldJob.assignedMentors || []).some(id => String(id) === String(req.user._id)) && String(oldJob.CreatedBy) !== String(req.user._id)) {
       return res.status(403).json({ success: false, message: "You are not assigned to this requirement" });
+    }
+    if(Array.isArray(updateData.screeningQuestions) && oldJob.screeningQuestions?.length && JSON.stringify(oldJob.screeningQuestions)!==JSON.stringify(updateData.screeningQuestions)){
+      const pairs=oldJob.screeningQuestions.map((q,i)=>({question:{$literal:q},answer:{$ifNull:['$dynamicFields.question_'+i,'']}}));
+      await require('../models/CandidatesByJob').collection.updateMany({jobId:oldJob._id,'screening.0':{$exists:false}},[{$set:{screening:pairs}}]);
     }
     updateData.UpdatedBy = req.user._id;
     delete updateData.mentorAssignments;
@@ -632,6 +638,11 @@ router.put("/:id", protect, jobDescriptionUpload.single("jdFile"), async (req, r
     } else {
       if (req.user.designation === "Mentor") delete updateData.assignedMentors;
       savedJob = await Job.findByIdAndUpdate(req.params.id, { $set: updateData, $inc: { __v: 1 } }, { new: true });
+    }
+    const changed=['title','salary','location','experience','description','status','noOfPositions','assignedRecruiters','assignedMentors'].filter(k=>JSON.stringify(oldJob[k])!==JSON.stringify(savedJob[k]))
+    if(changed.length){
+      const note=changed.map(k=>k==='description'?'Job description updated':k+' · '+JSON.stringify(oldJob[k])+' → '+JSON.stringify(savedJob[k])).join('\n').slice(0,3000)
+      await require('./Delivery').Log.create({kind:'job',subject:String(savedJob._id),action:'Requirement updated',by:String(req.user._id),actor:req.user.name,note})
     }
     const updatedJob = await Job.findById(savedJob._id)
       .populate("assignedRecruiters", "name email")
@@ -688,9 +699,14 @@ router.put("/:id", protect, jobDescriptionUpload.single("jdFile"), async (req, r
 });
 
 // ❌ Delete a job
-router.delete("/:id/:role", async (req, res) => {
+router.delete("/:id/:role", protect, async (req, res) => {
   try {
+    if(req.user.designation!=='Admin')return res.status(403).json({message:'Admin access required.'})
+    const recovery=require('../services/recovery')
     const jobToDelete = await Job.findById(req.params.id);
+    if(!jobToDelete)return res.status(404).json({message:'Requirement unavailable'})
+    const job=jobToDelete._id
+    if(await require('../models/CandidatesByJob').exists({jobId:job})||await recovery.vault('candidate').findOne({job})||await require('../models/SourcedCandidate').exists({requirementId:job})||await recovery.vault('source').findOne({job}))return res.status(409).json({message:'This requirement has active or recoverable records. Close it instead.'})
     if (jobToDelete && jobToDelete.jdFile) {
       await deleteFile(jobToDelete.jdFile);
     }

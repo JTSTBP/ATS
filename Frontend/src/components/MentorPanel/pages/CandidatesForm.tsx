@@ -1,3 +1,4 @@
+import {AnswerFields,questions} from "../../Common/Screening";
 import "../../AdminPanel/candidate-design.css";
 import React, { useEffect, useRef, useState } from "react";
 import { useJobContext } from "../../../context/DataProvider";
@@ -491,6 +492,7 @@ export const CandidateForm = ({ isOpen, onClose, candidate }) => {
               </div>
             )}
 
+            {selectedJob&&!candidate?._id&&<AnswerFields rules={questions(selectedJob)} values={questions(selectedJob).map((_,i)=>(formData.dynamicFields as Record<string,string>)['question_'+i]||'')} change={(i,v)=>setFormData(prev=>({...prev,dynamicFields:{...prev.dynamicFields,['question_'+i]:v}}))}/>}
             {/* Personal Details */}
             <div className="candidate-personal-section">
               <h3 className="font-semibold mb-2 text-lg">Personal Details<span className="candidate-section-caption">Profiles &amp; Background</span></h3>

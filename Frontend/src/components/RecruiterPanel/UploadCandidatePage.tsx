@@ -1,3 +1,4 @@
+import {AnswerFields,questions} from "../Common/Screening";
 import { Autocomplete, TextField, createFilterOptions } from "@mui/material";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
@@ -245,6 +246,22 @@ export default function UploadCandidatePage() {
 
     const [atsScore, setAtsScore] = useState("");
 
+    const draftKey='candidate-upload:'+user?._id+':'+jobId;
+    const [draftNote,setDraftNote]=useState('');
+    function draft(restore:boolean){
+      try{
+        if(restore){
+          const raw=sessionStorage.getItem(draftKey);
+          if(!raw){setDraftNote('No saved draft for this role.');return}
+          const d=JSON.parse(raw);setFormData(d.formData);setAtsScore(d.atsScore);
+          setScreeningAnswers(Object.fromEntries(questions(job).map((q,i)=>['question_'+i,d.answers[q.question]||''])));
+          setDraftNote('Restored. Check the details and attach the correct resume.')
+        }else{
+          sessionStorage.setItem(draftKey,JSON.stringify({formData,atsScore,answers:Object.fromEntries(questions(job).map((q,i)=>[q.question,screeningAnswers['question_'+i]]))}));
+          setDraftNote('Draft saved in this tab without the resume.')
+        }
+      }catch{setDraftNote('Draft storage unavailable.')}
+    }
     const handleUpload = async () => {
         if (!file || !job) return;
 
@@ -294,6 +311,7 @@ export default function UploadCandidatePage() {
             const success = await createCandidate(payload, file);
 
             if (success) {
+                try{sessionStorage.removeItem(draftKey)}catch{}
                 setUploadStatus("success");
             } else {
                 setUploadStatus("error");
@@ -435,14 +453,10 @@ export default function UploadCandidatePage() {
                     {Boolean(job.screeningQuestions?.length) && (
                         <section className="candidate-upload-card">
                             <SectionHeading title="Screening Questions" />
-                            <div className="candidate-upload-fields">{job.screeningQuestions?.map((question, index) => (
-                                <div key={index}>
-                                    <label htmlFor={`candidate-question-${index}`}>{question}</label>
-                                    <textarea id={`candidate-question-${index}`} value={screeningAnswers[`question_${index}`] || ""} onChange={event => handleScreeningChange(`question_${index}`, event.target.value)} placeholder="Candidate's Answer..." rows={2} />
-                                </div>
-                            ))}</div>
+                            <div className="candidate-upload-fields"><AnswerFields rules={questions(job)} values={questions(job).map((_,i)=>screeningAnswers['question_'+i]||'')} change={(i,v)=>handleScreeningChange('question_'+i,v)}/></div>
                         </section>
                     )}
+                    <div className="flex gap-4 text-sm text-blue-700"><button type="button" onClick={()=>draft(false)}>Save draft</button><button type="button" onClick={()=>draft(true)}>Restore draft</button><span role="status">{draftNote}</span></div>
                     {uploadStatus === "error" && <p className="candidate-upload-error" role="alert">Upload failed. Your entries are still here so you can try again.</p>}
                     <footer className="candidate-upload-card candidate-upload-footer">
                         <p role="status"><span aria-hidden="true" />{uploading ? "Processing candidate CV…" : file ? "Ready to process candidate CV" : "Attach a CV to continue"}</p>

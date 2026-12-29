@@ -241,7 +241,7 @@ export const JobProvider: React.FC<{ children: React.ReactNode }> = ({
   const deleteJob = useCallback(async (id: string, role: string): Promise<void> => {
     try {
       setLoading(true);
-      const res = await fetch(`${API_URL}/${id}/${role}`, { method: "DELETE" });
+      const res = await fetch(`${API_URL}/${id}/${role}`, { method: "DELETE", headers:{Authorization:"Bearer "+localStorage.getItem("token")} });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || "Failed to delete job");
       setJobs((prev) => prev.filter((job) => job._id !== id));

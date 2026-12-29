@@ -198,6 +198,7 @@ const buildCandidateSummary = (candidate, extras = {}) => ({
   resumeUrl: getSignedUrl(candidate.resumeFileUrl || candidate.resumeUrl),
   designation: candidate.designation,
   location: candidate.location,
+  screening:candidate.screening||[], pipelineTags:candidate.pipelineTags||[],
   recruiterNotes: candidate.recruiterNotes,
   ...(candidate.contactSource === 'Shine' && {
     preferredLocation: candidate.preferredLocation, currentSalary: candidate.currentSalary,
@@ -209,6 +210,7 @@ const buildCandidateSummary = (candidate, extras = {}) => ({
   linkedinSnoozedUntil: candidate.linkedinSnoozedUntil,
   linkedinProfile: candidate.linkedinProfile || '',
   contactSource: candidate.contactSource || null,
+  consent:candidate.consent||"Unknown",
   status: candidate.status || "Sourced",
   createdAt: candidate.createdAt,
   recruiterId: candidate.recruiterId?._id || candidate.recruiterId,
@@ -945,6 +947,22 @@ router.delete('/suppressions/:id', async (req, res) => {
   try { await EmailSuppression.deleteOne({ _id: req.params.id }); res.json({ success: true }); }
   catch { res.status(500).json({ message: 'Unable to remove suppression' }); }
 });
+router.patch('/candidates/:candidateId/consent',async(req,res,next)=>{
+ try{
+ const {candidate}=await assertCandidateAccess(req,req.params.candidateId)
+ if(!candidate)return res.sendStatus(404)
+ const consent=req.body.consent
+ if(!['Agreed','Do not contact'].includes(consent))return res.sendStatus(400)
+ if(candidate.consent==='Do not contact'&&req.user.designation!=='Admin')return res.status(403).json({message:'Admin review required to restore contact.'})
+ const address=getCandidateField(candidate,['email','Email'])
+ if(consent==='Do not contact'&&address)await suppressEmail(address,'declined',req.user._id)
+ const filter={_id:candidate._id}
+ if(req.user.designation!=='Admin'&&consent==='Agreed')filter.consent={$ne:'Do not contact'}
+ const result=await SourcedCandidate.updateOne(filter,{$set:{consent,consentAt:new Date(),consentBy:req.user._id}})
+ if(!result.matchedCount)return res.sendStatus(409)
+ res.json({consent})
+ }catch(e){next(e)}
+})
 router.post('/candidates/:candidateId/suppress-email', async (req, res) => {
   try {
     const { candidate } = await assertCandidateAccess(req, req.params.candidateId);
@@ -1360,7 +1378,10 @@ router.patch("/candidates/:candidateId", upload.single("resume"), async (req, re
     const block = await getCandidateAdditionBlock(req, job, email, phoneNumber, true, candidate._id);
     if (!block.canAdd) return res.status(409).json({ success: false, ...block });
     const updates = validated.data;
-    if (req.file) updates.resumeFileUrl = req.file.location || req.file.path;
+    if (req.file) {
+      await require('../services/recovery').version('source',{...candidate,requirementId:job._id},'resumeFileUrl',req.user)
+      updates.resumeFileUrl = req.file.location || req.file.path;
+    }
     const updated = await SourcedCandidate.findOneAndUpdate({ _id: candidate._id }, { $set: updates }, { new: true, runValidators: true }).populate("recruiterId", "name email designation").lean();
     if (!updated) return res.status(404).json({ success: false, message: "Candidate not found" });
     // Already-sent or in-flight messages retain their original recipient.
@@ -1386,13 +1407,8 @@ router.delete("/requirements/:requirementId/candidates", async (req, res) => {
     const candidates = await SourcedCandidate.find({ _id: { $in: ids }, requirementId: job._id }).select("_id").lean();
     if (candidates.length !== new Set(ids).size) return res.status(400).json({ success: false, message: "Some selected candidates no longer exist in this requirement. Refresh and try again." });
     const candidateIds = candidates.map(candidate => candidate._id);
-    const scope = { candidateId: { $in: candidateIds }, requirementId: job._id };
-    await Communication.updateMany(scope, { $set: { status: "stopped", stoppedAt: new Date(), stopReason: "candidate_deleted" } });
-    await FollowUp.deleteMany(scope);
-    await CallLog.deleteMany(scope);
-    await Communication.deleteMany(scope);
-    await SourcedCandidate.updateMany({ originalCandidateId: { $in: candidateIds } }, { $set: { originalCandidateId: null } });
-    const result = await SourcedCandidate.deleteMany({ _id: { $in: candidateIds }, requirementId: job._id });
+    await require('../services/recovery').remove('source',candidateIds,req.user,{requirementId:job._id})
+    const result={deletedCount:candidateIds.length}
     logActivity(req.user._id, "deleted", "source-candidate", `Deleted ${result.deletedCount} candidate profiles`, job._id, "Job", { actionType: "candidates_deleted", jobId: job._id, performedByRole: req.user.designation, metadata: { candidateIds } });
     res.json({ success: true, deleted: result.deletedCount });
   } catch (error) {
@@ -1413,7 +1429,25 @@ router.patch("/candidates/:candidateId/status", async (req, res) => {
   } catch (error) { res.status(500).json({ success: false, message: "Failed to update candidate status" }); }
 });
 
-router.get("/candidates/:candidateId/lineup", async (req, res) => {
+router.get('/candidates/:candidateId/screening',async(req,res,next)=>{
+ try{
+  const {candidate,job}=await assertCandidateAccess(req,req.params.candidateId);
+  if(!candidate)return res.sendStatus(404);
+  res.json({questions:require('../services/workflow').rules(job),answers:candidate.screening||[],tags:candidate.pipelineTags||[]});
+ }catch(e){next(e)}
+});
+router.patch('/candidates/:candidateId/screening',async(req,res,next)=>{
+ try{
+  const {candidate,job}=await assertCandidateAccess(req,req.params.candidateId);
+  if(!candidate)return res.sendStatus(404);
+  const {answers,tags}=req.body;
+  const rules=require('../services/workflow').rules(job);
+  if(!Array.isArray(answers)||answers.length!==rules.length||answers.some((a,i)=>typeof a?.answer!=='string'||a.answer.length>1500||a.question!==rules[i].question)||!Array.isArray(tags)||tags.length>30||tags.some(t=>typeof t!=='string'||t.length>40))return res.status(400).json({message:'Check answers and tags. Refresh if the questions changed.'});
+  const result=await SourcedCandidate.updateOne({_id:candidate._id,updatedAt:candidate.updatedAt},{$set:{screening:answers,pipelineTags:[...new Set(tags)]}});
+  res.sendStatus(result.matchedCount?204:409);
+ }catch(e){next(e)}
+});
+router.get("/candidates/:candidateId/lineup" , async (req, res) => {
   try {
     const { candidate, job } = await assertCandidateAccess(req, req.params.candidateId);
     if (!candidate) return res.status(404).json({ success: false, message: "Candidate not found" });
@@ -1429,13 +1463,20 @@ router.post("/candidates/:candidateId/lineup", async (req, res) => {
     const form = getLineupForm(candidate, job);
     const { errors, dynamicFields } = validateLineupFields(form.fields, { ...form.values, ...(req.body.dynamicFields || {}) });
     if (errors.length) return res.status(400).json({ success: false, message: "Complete the mandatory fields before converting", errors });
+    const screening=candidate.screening||[];
+    if(job.screeningQuestions?.length && require('../services/workflow').missing(job,screening).length) return res.status(400).json({message:'Save the required answers under Screening before Lineup.'});
+    (job.screeningQuestions||[]).forEach((q,i)=>{dynamicFields['question_'+i]=screening.find(a=>a.question===q)?.answer||''});
+    const pipelineEvents=[{action:'Sourced · '+(candidate.contactSource||'Other'),timestamp:candidate.createdAt}];
+    for(const [key,label] of Object.entries({linkedinSentAt:'Request sent',linkedinAcceptedAt:'Accepted',linkedinMessagedAt:'Message sent',linkedinFollowedUpAt:'First follow-up',linkedinFinalFollowUpAt:'Final follow-up'})){
+      if(candidate[key])pipelineEvents.push({action:'LinkedIn · '+label,timestamp:candidate[key]});
+    }
     // Reuse the source ID: retries cannot create a second normal candidate.
     let normal = await CandidateByJob.findById(candidate._id);
     if (normal && toId(normal.jobId) !== toId(job._id)) return res.status(409).json({ success: false, message: "Candidate already belongs to another requirement" });
     if (!normal) {
       const block = await getCandidateAdditionBlock(req, job, dynamicFields.Email, dynamicFields.Phone, false);
       if (!block.canAdd) return res.status(409).json({ success: false, ...block });
-      normal = await CandidateByJob.create({ _id: candidate._id, jobId: job._id, createdBy: candidate.recruiterId?._id || candidate.recruiterId, sourceCreatedAt: candidate.createdAt, contactSource: candidate.contactSource || null, dynamicFields, resumeUrl: candidate.resumeFileUrl, linkedinUrl: candidate.linkedinProfile, notes: "Converted to lineup from Follow-ups", status: "New" });
+      normal = await CandidateByJob.create({ _id: candidate._id, pipelineEvents, screening, pipelineTags:candidate.pipelineTags, jobId: job._id, createdBy: candidate.recruiterId?._id || candidate.recruiterId, sourceCreatedAt: candidate.createdAt, contactSource: candidate.contactSource || null, dynamicFields, resumeUrl: candidate.resumeFileUrl, linkedinUrl: candidate.linkedinProfile, notes: "Converted to lineup from Follow-ups", status: "New" });
     }
     // Stop the source workflow before removing its profile. Preserve its history for audit.
     await Communication.updateMany({ candidateId: candidate._id, status: { $in: ["generated", "reviewed", "scheduled", "failed"] } }, { $set: { status: "stopped", stoppedAt: new Date(), stopReason: "converted_to_lineup" } });
@@ -1843,6 +1884,7 @@ router.post("/candidates/:candidateId/whatsapp/send", async (req, res) => {
   try {
     const { candidate, job } = await assertCandidateAccess(req, req.params.candidateId);
     if (!candidate) return res.status(404).json({ success: false, message: "Candidate not found" });
+    if(candidate.consent==='Do not contact')return res.status(403).json({message:'Candidate declined contact.'})
     const rawRecipient = req.body.recipient || getCandidateField(candidate, ["phoneNumber", "Phone", "phone", "Mobile", "mobile"]);
     const recipient = normalizeWhatsAppPhone(rawRecipient);
     const { body, idempotencyKey } = req.body;

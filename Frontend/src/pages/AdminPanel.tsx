@@ -1,5 +1,6 @@
 
 import { useState, useEffect } from "react";
+import {useBusiness} from "../components/Common/Business";
 import PanelOutlet from "../components/PanelOutlet";
 import { useAuth } from "../context/AuthProvider";
 import Sidebar from "../components/RecruiterPanel/Sidebar";
@@ -64,11 +65,12 @@ export default function AdminLayout() {
     { path: "/Admin/analytics", label: "Analytics", icon: BarChart3, roles: ["Admin"] },
     { path: "/Admin/activity", label: "Activity Logs", icon: ClipboardList, roles: ["Admin"] },
     { path: "/Admin/candidate-activity-timeline", label: "Candidate Activity Timeline", icon: History, roles: ["Admin"] },
-    { path: "/Admin/ceo-daily-report-settings", label: "CEO Daily Report Settings", icon: MailCheck, roles: ["Admin"] },
+    { path: "/Admin/ceo-daily-report-settings", label: "Report & Alert Settings", icon: MailCheck, roles: ["Admin"] },
 
   ];
 
-  const menuItems = allMenuItems.filter(item =>
+  const {owner}=useBusiness();
+  const menuItems = allMenuItems.map(item=>owner&&item.path==="/Admin/ceo-daily-report-settings"?{...item,label:"Reports, alerts & recovery"}:item).filter(item=>owner||!["/Admin/finance","/Admin/statements-upload","/Admin/return-invoices"].includes(item.path)).filter(item =>
     user?.designation === 'Finance'
       ? item.roles.includes("Finance")
       : true // Admin sees everything (or default)

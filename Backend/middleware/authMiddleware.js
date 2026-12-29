@@ -13,6 +13,7 @@ const protect = async (req, res, next) => {
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
       req.user = await User.findById(decoded.id).select("-password");
+      if(!req.user||req.user.isDisabled)return res.status(403).json({message:"Account unavailable"});
       next();
     } catch (error) {
       console.error(error);

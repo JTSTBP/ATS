@@ -10,6 +10,7 @@ test('candidate pagination keeps status tab totals across the selected status', 
  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../routes/CandidatesByJobroutes.js'), 'utf8'), {
   module: { exports: {} }, console: { log() {}, error() {} }, Date, RegExp,
   require(name) {
+   if (name === '../services/recovery') return { handle: fn => fn };
    if (name === 'express') return { Router: () => router };
    if (name === '../models/CandidatesByJob') return { aggregate: async value => { pipeline = value; return [{candidates: [], totalCount: [{count: 2}], statusCounts: [{_id:'New', count:3},{_id:'Joined', count:2}]}]; } };
    if (name.includes('Upload') || name === '../middleware/upload') return { single: () => () => {} };

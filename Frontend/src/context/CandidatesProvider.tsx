@@ -183,6 +183,7 @@ export const CandidateProvider: React.FC<{ children: React.ReactNode }> = ({
     setLoading(true);
     try {
       const params = {
+        ...(/\/candidates\/?$/i.test(window.location.pathname)&&{activeList:"1"}),
         page,
         limit,
         ...filters
@@ -223,6 +224,7 @@ export const CandidateProvider: React.FC<{ children: React.ReactNode }> = ({
     console.log("🚀 Frontend Fetching Role-Based Candidates:", { userId, designation, page, limit, filters });
     try {
       const params = {
+        ...(/\/candidates\/?$/i.test(window.location.pathname)&&{activeList:"1"}),
         userId,
         designation,
         page,
@@ -262,6 +264,7 @@ export const CandidateProvider: React.FC<{ children: React.ReactNode }> = ({
     setLoading(true);
     try {
       const params = {
+        ...(/\/candidates\/?$/i.test(window.location.pathname)&&{activeList:"1"}),
         page,
         limit,
         ...filters
@@ -513,7 +516,7 @@ export const CandidateProvider: React.FC<{ children: React.ReactNode }> = ({
       }
       throw new Error("Failed to delete");
     } catch (err: any) {
-      setError(err.message);
+      setError(err.response?.data?.message || err.message);
       return false;
     }
   }, []);
@@ -564,11 +567,13 @@ export const CandidateProvider: React.FC<{ children: React.ReactNode }> = ({
       });
 
       if (data.success) {
+        window.dispatchEvent(new Event("pipeline-change"));
         toast.success("Candidate status updated successfully");
         return data.candidate;
       }
       throw new Error("Failed to update status");
     } catch (err: any) {
+      if (axios.isAxiosError(err) && err.response?.status === 409) toast.error(err.response.data.message);
       setError(err.message);
       return null;
     }

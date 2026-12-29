@@ -1,4 +1,5 @@
-import { Link, useNavigate } from "react-router-dom";
+import {RequirementSummary} from "../../Common/Screening";
+import { useNavigate } from "react-router-dom";
 import "./requirements-design.css";
 import { useEffect, useState, useMemo } from "react";
 import {
@@ -667,24 +668,7 @@ export const JobsManager = ({
               }}
             />
           ); })()}
-          <section className="requirement-info-panel requirement-funnel">
-            <div className="requirement-funnel-heading"><h3>Hiring Pipeline Funnel Telemetry</h3><span>{inspectedJob.candidateCount ? Math.round(((inspectedJob.joined || 0) / inspectedJob.candidateCount) * 100) : 0}% Conversion Rate</span></div>
-            <div className="requirement-funnel-track" aria-label="Joined candidates as a share of total responses"><span style={{ width: `${inspectedJob.candidateCount ? Math.min(100, ((inspectedJob.joined || 0) / inspectedJob.candidateCount) * 100) : 0}%` }} /></div>
-            <div className="requirement-funnel-stages">
-              {[
-                { label: "Sourced", status: "all", count: inspectedJob.candidateCount },
-                { label: "Shortlisted", status: "Shortlisted", count: inspectedJob.shortlisted },
-                { label: "Profile Shared", status: "Profile Shared", count: inspectedJob.profileShared },
-                { label: "Interviewed", status: "Interviewed", count: inspectedJob.interviewed },
-                { label: "Closed", status: "Joined", count: inspectedJob.joined },
-              ].map(({ label, status, count }) => (
-                <Link key={status} title={status === "all" ? "View all candidates" : "View " + status + " candidates"} to={recruiterView ? candidateUrl(inspectedJob._id, status) : `${inspectedJob._id}/candidates`} state={{ status }}>
-                  <strong>{count ?? 0}</strong>
-                  <span>{label}</span>
-                </Link>
-              ))}
-            </div>
-          </section>
+          <RequirementSummary id={inspectedJob._id!}/>
           <div className="requirement-specifications">
             {!recruiterView && <section className="requirement-info-panel"><h3>Recruiter Assignment &amp; Routing</h3>
               <dl><div><dt>Created By</dt><dd>{typeof inspectedJob.CreatedBy === "object" ? inspectedJob.CreatedBy?.name : "You"}</dd></div>

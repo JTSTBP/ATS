@@ -1,0 +1,238 @@
+.pipe {
+  color: #152f4d;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 14px;
+  padding: 4px;
+}
+.pipe header,
+.pipe footer,
+.pipe-row,
+.pipe .pager {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.pipe header,
+.pipe footer {
+  justify-content: space-between;
+}
+.pipe h1 {
+  font-size: 26px;
+  font-weight: 750;
+  letter-spacing: -0.8px;
+}
+.pipe h2 {
+  font-size: 19px;
+  font-weight: 700;
+}
+.pipe h3 {
+  font-weight: 700;
+  margin-top: 18px;
+}
+.pipe p,
+.pipe small {
+  color: #52667d;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.pipe nav {
+  margin: 20px 0 12px;
+}
+.pipe button,
+.pipe select,
+.pipe input:not([type="checkbox"]),
+.pipe textarea {
+  color: #243f60;
+  background: white;
+  border: 1px solid #d5e0ed;
+  border-radius: 9px;
+  padding: 9px 12px;
+  font-size: 13px;
+  max-width: 100%;
+  min-width: 0;
+}
+.pipe button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+}
+.pipe button:hover,
+.pipe button[aria-pressed="true"] {
+  color: #1454be;
+  background: #edf5ff;
+  border-color: #8eb6fc;
+}
+.pipe button.primary,
+.pipe nav button[aria-pressed="true"] {
+  color: white;
+  background: #215dce;
+  border-color: #215dce;
+}
+.pipe :disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+.pipe-controls,
+.pipe article {
+  border: 1px solid #dfe8f1;
+  background: white;
+  border-radius: 14px;
+  padding: 14px;
+}
+.pipe-controls select,
+.pipe-controls input {
+  flex: 1 1 150px;
+}
+.pipe-controls select:first-child {
+  flex-grow: 2;
+}
+.pipe .filters,
+.pipe-controls p {
+  margin-top: 12px;
+}
+.pipe .filters button {
+  padding: 6px 9px;
+  font-size: 12px;
+}
+.pipe .bulk {
+  margin: 14px 0;
+  font-size: 13px;
+}
+.pipe .pager {
+  margin-left: auto;
+}
+.pipe .pipe-hint {
+  font-size: 12px;
+}
+.pipe-board {
+  display: flex;
+  overflow: auto;
+  max-height: 68vh;
+  gap: 12px;
+  padding-bottom: 15px;
+  margin-top: 12px;
+  align-items: stretch;
+}
+.pipe-board section {
+  flex: 0 0 275px;
+  padding: 12px;
+  background: #edf2f8;
+  border-radius: 13px;
+  min-height: 240px;
+  height: fit-content;
+}
+.pipe-board section:only-child {
+  flex: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+  gap: 10px;
+}
+.pipe-board section:only-child > header,
+.pipe-board section:only-child > small {
+  grid-column: 1/-1;
+}
+.pipe-board header {
+  border-top: 3px solid #3676dc;
+  padding-top: 9px;
+}
+.pipe-board section:nth-child(2n) header {
+  border-color: #13927b;
+}
+.pipe-board header span {
+  font-weight: bold;
+  color: #215dce;
+}
+.pipe article {
+  margin-top: 10px;
+  padding: 12px;
+  box-shadow: 0 2px 4px #253d6310;
+}
+.pipe article[draggable="true"] {
+  cursor: grab;
+}
+.pipe .person {
+  color: #174b98;
+  text-align: left;
+  border: none;
+  padding: 3px 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.pipe .person:hover {
+  text-decoration: underline;
+}
+.pipe .chip {
+  padding: 2px 6px;
+  background: #e4f5ef;
+  color: #0a635b;
+  margin-top: 6px;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.pipe footer {
+  margin-top: 10px;
+  font-size: 12px;
+  border-top: 1px solid #e8eef6;
+  padding-top: 10px;
+}
+.pipe footer select {
+  width: 78px;
+  padding: 5px;
+}
+.pipe .late,
+.pipe-error {
+  color: #ac3512;
+  font-weight: 600;
+}
+.pipe-error {
+  padding: 10px;
+  background: #fff2eb;
+  border-radius: 8px;
+}
+.pipe-empty {
+  text-align: center;
+  padding: 40px;
+}
+.pipe-modal {
+  margin: auto;
+  border: 0;
+  border-radius: 18px;
+  width: min(520px, 93vw);
+  padding: 22px;
+  color: #152f4d;
+  max-height: 88vh;
+  overflow: auto;
+}
+.pipe-modal::backdrop {
+  background: #10264075;
+}
+.pipe-modal label,
+.pipe-modal label > * {
+  display: block;
+  width: 100%;
+  margin: 7px 0;
+}
+.pipe-modal label {
+  font-weight: 600;
+  margin-top: 15px;
+}
+.pipe-modal label > * {
+  font-weight: 400;
+}
+.pipe-modal header,
+.pipe-modal p {
+  margin-bottom: 12px;
+}
+.pipe-event {
+  border-left: 2px solid #aac9ee;
+  padding-left: 12px;
+  margin-top: 12px;
+}
+.pipe-event p {
+  color: #243f60;
+  white-space: pre-line;
+}

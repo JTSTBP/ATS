@@ -1,3 +1,4 @@
+import {CandidateExtras} from "../Common/CandidateTools";
 import { getRequirementFilterOptions } from "../../utils/candidateRequirementFilters";
 import "./candidate-design.css";
 import { candidatePresentation } from "../../utils/candidatePresentation";
@@ -182,7 +183,7 @@ export const AdminCandidates = ({ initialJobTitleFilter = "all", initialFormOpen
     // 1️⃣ Fetch data (clients & initial candidates)
     useEffect(() => {
         // Fetch clients
-        fetch(`${import.meta.env.VITE_BACKEND_URL}/api/clients`)
+        fetch(`${import.meta.env.VITE_BACKEND_URL}/api/clients`,{headers:{Authorization:'Bearer '+localStorage.getItem('token')}})
             .then(res => res.json())
             .then(data => {
                 if (data.success && data.clients) {
@@ -653,7 +654,8 @@ export const AdminCandidates = ({ initialJobTitleFilter = "all", initialFormOpen
                     const profile = candidatePresentation(candidate);
                     return (
                     <article key={candidate._id} className="candidate-profile-card">
-                        <div className="candidate-card-top">
+                        <CandidateExtras id={candidate._id}/>
+<div className="candidate-card-top">
                             <div className="candidate-card-top-left">
                                 <span className="candidate-card-date"><CalendarDays aria-hidden="true" />{candidate.createdAt ? formatDate(candidate.createdAt) : "—"}</span>
                                 <span className={`candidate-requirement-badge ${candidate.jobId?.status === "Closed" ? "is-closed" : ""}`}><span />{candidate.jobId?.status || "Open"} Requirement</span>

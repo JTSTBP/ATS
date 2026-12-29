@@ -23,7 +23,7 @@ export const ApplicationsManager = () => {
     fetchallCandidates();
 
     // Fetch all clients from API
-    fetch(`${import.meta.env.VITE_BACKEND_URL}/api/clients`)
+    fetch(`${import.meta.env.VITE_BACKEND_URL}/api/clients`,{headers:{Authorization:'Bearer '+localStorage.getItem('token')}})
       .then(res => res.json())
       .then(data => {
         if (data.success && data.clients) {

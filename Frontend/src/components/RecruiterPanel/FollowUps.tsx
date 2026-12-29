@@ -1,3 +1,4 @@
+import {SourceScreen} from "../Common/Screening";
 import { Autocomplete, TextField } from "@mui/material";
 import CompanionDownload from "./CompanionDownload";
 import EmailConnection from "./EmailConnection";
@@ -362,6 +363,7 @@ export default function FollowUps() {
 
       if (detailsResult.status === "fulfilled") {
         setRequirementDetails(detailsResult.value.data.requirement);
+        if(!requirement.title)setSelectedRequirement({...requirement,...detailsResult.value.data.requirement});
       } else {
         errors.push("requirement details");
       }
@@ -372,6 +374,8 @@ export default function FollowUps() {
           requirementId: getRequirementId(candidate) || requirement._id,
         }));
         setCandidates(refreshedCandidates);
+        const focus=new URLSearchParams(window.location.search).get('focus');
+        if(focus&&!preserveContext)setCandidateSearch(refreshedCandidates.find((r:any)=>r._id===focus)?.name||'');
         if (preserveContext) {
           setSelectedCandidate((current: any) => current ? refreshedCandidates.find((item: any) => item._id === current._id) || null : null);
           setDuplicateModalCandidate((current: any) => current ? refreshedCandidates.find((item: any) => item._id === current._id) || null : null);
@@ -395,6 +399,11 @@ export default function FollowUps() {
     }
   };
 
+  useEffect(()=>{
+    const params=new URLSearchParams(window.location.search);
+    const id=params.get('requirement');
+    if(id&&/^[a-f0-9]{24}$/i.test(id))void openRequirement({_id:id},false,'Candidates');
+  },[]);
   const refreshCurrent = async () => {
     if (selectedRequirement) await openRequirement(selectedRequirement, true);
     else await loadRequirements();
@@ -402,6 +411,7 @@ export default function FollowUps() {
   };
 
   const openCandidateContext = async (candidate: any, nextModal: typeof modal = "") => {
+    if(candidate.consent==='Do not contact'&&nextModal){toast.error('Do not contact this candidate');return}
     setSelectedCandidate(candidate);
     setComposer((prev: any) => ({ ...prev, recipient: candidate.email || candidate.phone || "" }));
     try {
@@ -656,7 +666,7 @@ export default function FollowUps() {
 
   const deleteCandidates = async (ids: string[]) => {
     if (!isAdmin || !selectedRequirement || !ids.length) return;
-    if (!window.confirm(`Delete ${ids.length === 1 ? "this candidate" : `${ids.length} candidates`} and their calls, follow-ups and communication records? This cannot be undone.`)) return;
+    if (!window.confirm(`Move ${ids.length === 1 ? "this candidate" : `${ids.length} candidates`} to recovery? History stays available for recovery. Scheduled outreach will stop.`)) return;
     setSaving("delete-candidates");
     try {
       await axios.delete(`${API_URL}/requirements/${selectedRequirement._id}/candidates`, { data: { candidateIds: ids } });
@@ -928,7 +938,7 @@ export default function FollowUps() {
                 <td data-label="Candidate" className="px-4 py-3">
                   <div className="font-bold text-slate-900 flex items-center gap-2">
                     {isAdmin && activeTab === "Candidates" && <input type="checkbox" aria-label={`Select ${candidate.name}`} checked={selectedCandidateIds.includes(candidate._id)} onChange={event => setSelectedCandidateIds(prev => event.target.checked ? [...prev, candidate._id] : prev.filter(id => id !== candidate._id))} />}
-                    <span>{candidate.name}</span>
+                    <span>{candidate.name}</span><SourceScreen candidate={candidate} refresh={refreshCurrent}/>
                     {candidate.emailRespondedAt && <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700" title={`Responded: ${new Date(candidate.emailRespondedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST`}>Email responded</span>}
                     {candidate.resumeUrl && (
                       <a
@@ -1004,6 +1014,12 @@ export default function FollowUps() {
                   )}
                 </td>
                 <td data-label="Profile status" className="px-4 py-3">
+                  <select className="mb-1 block max-w-full rounded-lg border p-1 text-xs" aria-label={"Contact permission for "+candidate.name} value={candidate.consent||"Unknown"} onChange={async e=>{
+                    const consent=e.target.value
+                    if(!confirm(consent==="Do not contact"?"Stop outreach on this record and suppress this email for all recruiters?":"Record candidate consent? Existing email suppressions remain in place."))return
+                    try{await axios.patch(API_URL+"/candidates/"+candidate._id+"/consent",{consent});setCandidates(prev=>prev.map(x=>x._id===candidate._id?{...x,consent}:x));if(selectedCandidateId===candidate._id)setSelectedCandidate(null)}
+                    catch(err:any){toast.error(err.response?.data?.message||"Unable to update consent")}
+                  }}><option disabled value="Unknown">Consent unknown</option><option value="Agreed">Consent recorded</option><option>Do not contact</option></select>
                   <select aria-label={`Status for ${candidate.name}`} value={candidate.status || "Sourced"} disabled={Boolean(saving)} onChange={event => updateCandidateStatus(candidate, event.target.value)} className="max-w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs font-semibold text-slate-700"><option value="Sourced" disabled>Sourced</option>{CANDIDATE_STATUSES.map(status => <option key={status} value={status}>{status}</option>)}</select>
                 </td>
                 <td data-label="Last call" className="px-4 py-3 text-xs">
@@ -1550,6 +1566,7 @@ export default function FollowUps() {
       {modal === "call" && selectedCandidate && (
         <ModalShell title={`Log Call - ${selectedCandidate.name}`} onClose={() => { setModal(""); setTemplates([]); }}>
           {selectedCandidate.phone ? <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-blue-50 p-3"><span className="text-sm font-semibold text-slate-700">{selectedCandidate.phone}</span><a href={`tel:${String(selectedCandidate.phone).replace(/[^+0-9]/g, "")}`} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white"><Phone size={16} />Call now</a></div> : <p className="mb-4 text-sm text-slate-500">No phone number available for this candidate.</p>}
+          <SourceScreen key={selectedCandidate._id} candidate={selectedCandidate} refresh={refreshCurrent}/>
           <div className="grid gap-4 md:grid-cols-2">
             <input type="date" value={callForm.callDate} onChange={(e) => setCallForm({ ...callForm, callDate: e.target.value })} className="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
             <input type="time" value={callForm.callTime} onChange={(e) => setCallForm({ ...callForm, callTime: e.target.value })} className="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
