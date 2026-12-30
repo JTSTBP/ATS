@@ -54,8 +54,9 @@ function moveBody(c, job, body, user) {
   if (!options(c, user.designation).includes(target))
     throw Error("This move is not available. Refresh the pipeline.");
   const result = { role: String(user._id), status: target };
-  if (target === "Shortlisted") {
+  if (target === "Shortlisted" || target.endsWith("Rejected")) {
     if (
+      !["number","string"].includes(typeof score) ||
       !String(score ?? "").trim() ||
       !Number.isFinite(Number(score)) ||
       score < 0 ||

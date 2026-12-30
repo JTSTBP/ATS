@@ -662,7 +662,7 @@ export const AdminCandidates = ({ initialJobTitleFilter = "all", initialFormOpen
                                 <span className="candidate-stage-badge">{profile.stage}</span>
                             </div>
                             <div className="candidate-card-top-right">
-                                <span className="candidate-match-badge" title={profile.aiMatch === null ? "AI match score is not available for this candidate" : "AI match score"}><BadgeCheck aria-hidden="true" />{profile.aiMatch === null ? "—" : `${profile.aiMatch}%`} AI Match</span>
+                                <span className="candidate-match-badge" title={profile.scoreHint}><BadgeCheck aria-hidden="true" />{profile.scoreBadge}</span>
                                 <span className="candidate-requirement-id">Req ID: #{profile.requirementId}</span>
                             </div>
                         </div>

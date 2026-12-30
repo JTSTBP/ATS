@@ -83,7 +83,11 @@ export const StatusUpdateModal: React.FC<StatusUpdateModalProps> = ({
     const effectiveRejectedBy = (isInterviewUpdate && stageStatus === "Rejected") ? "Client" : rejectedBy;
     const effectiveDroppedBy = (isInterviewUpdate && newStatus === "Dropped") ? "Client" : droppedBy;
 
-    const showAtsScore = shortlistAtsScore !== undefined && newStatus === "Shortlisted" && !isCommentOnly;
+    const shortlisting = newStatus === "Shortlisted";
+    const scoreRequired = shortlisting || isRejected;
+    const showAtsScore = shortlistAtsScore !== undefined && !isCommentOnly &&
+        (scoreRequired || ["Interviewed", "Selected", "Joined", "Dropped"].includes(newStatus));
+    const saveScore = showAtsScore && (scoreRequired || (!!atsScore.trim() && atsScore.trim() !== shortlistAtsScore));
 
     if (!isOpen) return null;
 
@@ -328,14 +332,14 @@ export const StatusUpdateModal: React.FC<StatusUpdateModalProps> = ({
                                 {recruiterAtsScore != null && recruiterAtsScore !== "" && (
                                     <span className="mb-2 block font-normal">Recruiter ATS Score: {recruiterAtsScore}</span>
                                 )}
-                                Shortlist ATS Score <span className="text-red-500">*</span>
+                                Mentor ATS Score{!scoreRequired && " (optional)"} {scoreRequired && <span className="text-red-500">*</span>}
                                 <input
                                     type="number"
-                                    aria-label="Shortlist ATS Score"
+                                    aria-label="Mentor ATS Score"
                                     min={0}
                                     max={100}
                                     step="any"
-                                    required
+                                    required={scoreRequired}
                                     value={atsScore}
                                     onChange={(event) => setAtsScore(event.target.value)}
                                     className="mt-2 block w-full rounded-lg border border-gray-300 p-3"
@@ -396,7 +400,7 @@ export const StatusUpdateModal: React.FC<StatusUpdateModalProps> = ({
                                     return;
                                 }
 
-                                if (showAtsScore && (!atsScore.trim() || !Number.isFinite(Number(atsScore)) || Number(atsScore) < 0 || Number(atsScore) > 100)) {
+                                if (saveScore && (!atsScore.trim() || !Number.isFinite(Number(atsScore)) || Number(atsScore) < 0 || Number(atsScore) > 100)) {
                                     alert("Enter an ATS Score between 0 and 100.");
                                     return;
                                 }
@@ -417,7 +421,7 @@ export const StatusUpdateModal: React.FC<StatusUpdateModalProps> = ({
                                     isInterviewUpdate ? stageNameForHistory : undefined, // Pass stage name for history
                                     isInterviewUpdate ? stageStatus : undefined,
                                     isInterviewUpdate ? stageStatus === "Rejected" ? comment : stageNotes : undefined,
-                                    showAtsScore ? atsScore.trim() : undefined
+                                    saveScore ? atsScore.trim() : undefined
                                 );
                             }}
                             className={`px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 font-medium transition-colors shadow-sm flex items-center gap-2 ${isLoading ? "opacity-70 cursor-not-allowed" : ""}`}

@@ -146,6 +146,7 @@ export default function Pipeline() {
     [detail, setDetail] = useState<Detail>();
   const [answers, setAnswers] = useState<string[]>([]);
   const [target, setTarget] = useState(""),
+    [moveScore, setMoveScore] = useState(""),
     [value, setValue] = useState("");
 
   const currentJob = setup?.jobs.find((j) => j._id === card?.jobId);
@@ -260,6 +261,7 @@ export default function Pipeline() {
     setCard(r);
     setTarget(t);
     setValue("");
+    setMoveScore("");
     setDialog("move");
     setError("");
   }
@@ -317,6 +319,7 @@ export default function Pipeline() {
     </div>
   );
   const dateMove = ["Selected", "Joined"].includes(target);
+  const needsScore = target === "Shortlisted" || target.endsWith("Rejected");
   const reasonMove = target.endsWith("Rejected") || target === "Dropped";
   const boardStages = column
     ? [column]
@@ -753,15 +756,15 @@ export default function Pipeline() {
               <p>
                 {card.name} · {card.label} → <strong>{target}</strong>
               </p>
-              {target === "Shortlisted" && (
+              {needsScore && (
                 <label>
-                  ATS score (0 to 100)
+                  Mentor ATS score (0 to 100) *
                   <input
                     type="number"
                     min="0"
-                    max="100"
-                    value={value}
-                    onChange={(e) => setValue(e.target.value)}
+                    max="100" step="any" required
+                    value={moveScore}
+                    onChange={(e) => setMoveScore(e.target.value)}
                   />
                 </label>
               )}
@@ -804,7 +807,7 @@ export default function Pipeline() {
                 notifications.
               </p>
               <button
-                disabled={busy}
+                disabled={busy || (needsScore && (!moveScore.trim() || Number(moveScore)<0 || Number(moveScore)>100))}
                 className="primary"
                 onClick={() =>
                   save(
@@ -812,7 +815,7 @@ export default function Pipeline() {
                     {
                       target,
                       version: card.updatedAt,
-                      score: value,
+                      score: needsScore ? moveScore : undefined,
                       date: value,
                       reason: value,
                       round: value,

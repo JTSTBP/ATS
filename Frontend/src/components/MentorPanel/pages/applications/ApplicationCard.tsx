@@ -35,7 +35,7 @@ export const ApplicationCard = ({
     setStatusModalOpen(true);
   };
 
-  const confirmStatusChange = async (comment: string, joiningDate?: string, offerLetter?: File, selectionDate?: string, expectedJoiningDate?: string, rejectedBy?: string, offeredCTC?: string, rejectionReason?: string) => {
+  const confirmStatusChange = async (comment: string, joiningDate?: string, offerLetter?: File, selectionDate?: string, expectedJoiningDate?: string, rejectedBy?: string, offeredCTC?: string, rejectionReason?: string, _stage?:string, _state?:string, _notes?:string, atsScore?:string) => {
     if (!pendingStatusChange) return;
     setLoading(true);
     const success = await updateStatus(
@@ -53,7 +53,7 @@ export const ApplicationCard = ({
       rejectedBy,
       offeredCTC,
       undefined,
-      rejectionReason
+      rejectionReason, undefined, atsScore
     );
     setLoading(false);
     fetchallCandidates();
@@ -163,6 +163,8 @@ export const ApplicationCard = ({
           setPendingStatusChange(null);
         }}
         onConfirm={confirmStatusChange}
+        recruiterAtsScore={String(application.dynamicFields?.["ATS Score"] ?? "")}
+        shortlistAtsScore={String(application.dynamicFields?.["Shortlist ATS Score"] ?? "")}
         newStatus={pendingStatusChange || ""}
         candidateName={application.dynamicFields?.candidateName}
       />

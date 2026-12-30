@@ -11,6 +11,8 @@ type CandidatePresentationInput = {
   comments?: { timestamp?: string | null }[];
   interviewStage?: string | null;
   status?: string;
+  rejectedBy?: string | null;
+  lineupApproval?: { status?: string } | null;
   jobId?: {
     requirementId?: string;
     jobCode?: string;
@@ -37,6 +39,21 @@ export function candidatePresentation(candidate: CandidatePresentationInput, now
   const expected = read('Expected CTC', 'Expected Salary');
   const experience = read('Experience', 'Total Experience', 'Years of Experience');
   const notice = read('Notice Period', 'Notice');
+  const recordedScore = (raw: string) => {
+    const text = raw.replace(/%$/, '').trim();
+    const value = Number(text);
+    return text && Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
+  };
+  const recruiterScore = recordedScore(read('ATS Score', 'Recruiter ATS Score'));
+  const mentorScore = recordedScore(read('Shortlist ATS Score', 'Mentor ATS Score'));
+  const reviewed = ['Shortlisted','Profile Shared','Profile sharing','Interviewed','Selected','Joined','Dropped','Rejected','Internal Rejected','Client Rejected'].includes(candidate.status || '') ||
+    candidate.lineupApproval?.status === 'Rejected';
+  const useMentor = reviewed && mentorScore !== null;
+  const atsScore = useMentor ? mentorScore : recruiterScore;
+  const scoreBy = useMentor ? 'Mentor' : 'Recruiter';
+  const scoreBadge = atsScore === null ? 'ATS score pending' : scoreBy + ' · ' + atsScore + '%';
+  const scoreHint = 'Recruiter ATS score · ' + (recruiterScore === null ? 'Pending' : recruiterScore + '%') +
+    (reviewed ? ' | Mentor ATS score · ' + (mentorScore === null ? 'Pending' : mentorScore + '%') : '');
   const rawScore = candidate.aiMatchScore ?? candidate.matchScore ?? read('AI Match Score', 'AI Match');
   const score = rawScore === '' || rawScore == null ? NaN : Number(String(rawScore).replace(/%$/, ''));
   const timestamps = [candidate.updatedAt, candidate.createdAt, ...(candidate.statusHistory || []).map(entry => entry.timestamp), ...(candidate.comments || []).map(entry => entry.timestamp)].map(value => value ? new Date(value).getTime() : NaN).filter(Number.isFinite);
@@ -52,6 +69,7 @@ export function candidatePresentation(candidate: CandidatePresentationInput, now
     ctc: current && expected ? `${money(current)} – ${money(expected)}` : money(current || expected) || '—',
     experience: /^\d+(\.\d+)?$/.test(experience) ? `${experience} Yrs` : experience || '—',
     notice: /^\d+$/.test(notice) ? `${notice} Days` : notice || '—',
+    scoreBadge, scoreHint,
     aiMatch: Number.isFinite(score) && score >= 0 && score <= 100 ? score : null,
     stage: `Stage ${Math.max(0, stageIndex) + 1}: ${stage}`, lastAction,
     requirementId: candidate.jobId?.requirementId || candidate.jobId?.jobCode || candidate.jobId?._id || '—',

@@ -68,7 +68,10 @@ test("move validation preserves status values, identity and required fields", ()
     moveBody({ status }, {}, { target, ...extra }, u);
   assert.throws(() => move("New", "Shortlisted", { score: 120 }));
   assert.throws(() => move("New", "Selected"));
-  assert.throws(() => move("New", "Internal Rejected"));
+  assert.throws(() => move("New", "Internal Rejected", {score: 80}));
+  assert.throws(() => move("New", "Internal Rejected", {reason:"Skills"}));
+  assert.throws(() => move("Interviewed", "Client Rejected", {reason:"Skills",score:" "}));
+  assert.equal(move("New", "Internal Rejected", {reason:"Skills",score:0}).atsScore,"0");
   assert.throws(() => move("Selected", "Joined", { date: "2026-02-31" }));
   assert.equal(
     move("New", "Shortlisted", { score: 0, role: "other" }).role,
@@ -76,7 +79,7 @@ test("move validation preserves status values, identity and required fields", ()
   );
   assert.equal(move("Shortlisted", "Profile Shared").status, "Interviewed");
   assert.equal(
-    move("Interviewed", "Client Rejected", { reason: "Skills" }).rejectedBy,
+    move("Interviewed", "Client Rejected", { reason: "Skills",score:70 }).rejectedBy,
     "Client",
   );
 });

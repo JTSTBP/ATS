@@ -17,3 +17,15 @@ test('unavailable scores are not invented and last action uses latest history', 
  assert.equal(candidatePresentation({ aiMatchScore: 91 }).aiMatch, 91);
  assert.equal(candidatePresentation({ aiMatchScore: 190 }).aiMatch, null);
 });
+
+test('manual scores switch at profile sharing and preserve recruiter attribution', () => {
+ const dynamicFields = {'ATS Score':'73', 'Shortlist ATS Score':'88.5'};
+ const badge=(status,extra={})=>candidatePresentation({dynamicFields,status,aiMatchScore:99,...extra}).scoreBadge;
+ for(const status of ['New','Hold'])assert.equal(badge(status),'Recruiter · 73%');
+ for(const status of ['Shortlisted','Rejected','Interviewed','Profile Shared','Selected','Joined','Dropped'])assert.equal(badge(status),'Mentor · 88.5%');
+ assert.equal(badge('New',{lineupApproval:{status:'Rejected'}}),'Mentor · 88.5%');
+ assert.equal(badge('Rejected',{rejectedBy:'Client'}),'Mentor · 88.5%');
+ assert.equal(badge('Interviewed',{dynamicFields:{'ATS Score':0}}),'Recruiter · 0%');
+ assert.equal(badge('Joined',{dynamicFields:{'Shortlist ATS Score':'0'}}),'Mentor · 0%');
+ assert.equal(badge('New',{dynamicFields:{}}),'ATS score pending');
+});

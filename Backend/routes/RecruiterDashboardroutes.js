@@ -55,7 +55,14 @@ router.patch('/approvals/:id', async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id) || !['Approved', 'Rejected'].includes(req.body.status)) return res.status(400).json({ message: 'Invalid approval' });
   try {
     const scope = await approvalScope(req.user);
-    const candidate = await Candidate.findOneAndUpdate({ _id: req.params.id, ...scope, createdBy: { $ne: req.user._id }, 'lineupApproval.status': { $nin: ['Approved', 'Rejected'] } }, { $set: { lineupApproval: { status: req.body.status, reviewedBy: req.user._id, reviewedAt: new Date() } } }, { new: true });
+    const fields = {};
+    if (req.body.status === "Rejected") {
+      const score = req.body.atsScore;
+      if (typeof score !== "string" || !score.trim() || !Number.isFinite(Number(score)) || Number(score)<0 || Number(score)>100)
+        return res.status(400).json({message:"Enter a mentor ATS score from 0 to 100."});
+      fields["dynamicFields.Shortlist ATS Score"] = String(Number(score));
+    }
+    const candidate = await Candidate.findOneAndUpdate({ _id: req.params.id, ...scope, createdBy: { $ne: req.user._id }, 'lineupApproval.status': { $nin: ['Approved', 'Rejected'] } }, { $set: { ...fields, lineupApproval: { status: req.body.status, reviewedBy: req.user._id, reviewedAt: new Date() } } }, { new: true });
     if (!candidate) return res.status(409).json({ message: 'Candidate unavailable, already reviewed, or outside your team' });
     res.json({ success: true });
   } catch (error) { res.status(500).json({ message: 'Unable to save approval' }); }

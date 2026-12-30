@@ -39,3 +39,12 @@ test("approval queue is available only to mentors", async () => {
   assert.equal(s.res.code, 403); assert.equal(s.queries.length, 0);
  }
 });
+
+test('mentor line-up rejection needs a valid score, including zero', async()=>{
+ for(const atsScore of [undefined,'','-1','101','0']){
+   const s=setup();
+   await s.handlers['PATCH /approvals/:id']({user:{_id:'mentor',designation:'Mentor'},params:{id:'c'},body:{status:'Rejected',atsScore}},s.res);
+   if(atsScore==='0')assert.equal(s.queries[0].u.$set['dynamicFields.Shortlist ATS Score'],'0');
+   else assert.equal(s.res.code,400);
+ }
+});

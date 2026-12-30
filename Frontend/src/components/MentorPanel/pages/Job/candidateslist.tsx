@@ -187,7 +187,8 @@ const CandidatesList = () => {
   // Status Modal State
   const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<{
-    type: 'reject' | 'statusChange' | 'shortlist' | 'commentOnly';
+    type: 'reject' | 'statusChange' | 'commentOnly';
+    remaining?: string[];
     candidateId: string;
     newStatus: string;
     interviewStage?: string;
@@ -424,6 +425,15 @@ const CandidatesList = () => {
     setStatusModalOpen(true);
   };
 
+  function reviewSelected(newStatus: "Shortlisted" | "Rejected", ids: string[]) {
+    const [candidateId, ...remaining] = ids;
+    if (!candidateId || !["Admin", "Manager", "Mentor"].includes(user?.designation || "")) return;
+    const candidate = candidates.find(c => c._id === candidateId);
+    setPendingAction({ type: "statusChange", candidateId, newStatus, remaining,
+      rejectedBy: newStatus === "Rejected" ? (candidate?.status === "Interviewed" ? "Client" : user?.designation) : undefined });
+    setStatusModalOpen(true);
+  }
+
   const confirmStatusAction = async (comment: string, joiningDate?: string, offerLetter?: File, selectionDate?: string, expectedJoiningDate?: string, rejectedBy?: string, offeredCTC?: string, rejectionReason?: string, _stageName?: string, _stageStatus?: string, _stageNotes?: string, atsScore?: string) => {
     if (!pendingAction) return;
 
@@ -475,14 +485,13 @@ const CandidatesList = () => {
       } else {
         toast.error("Failed to add comment");
       }
-    } else if (pendingAction.type === 'shortlist') {
-      // Handle bulk shortlist if needed, or single
-      // For now assuming single for consistency with other parts or loop in the caller
-      // But wait, the shortlist button was bulk. The dropdown is single.
-      // Let's keep shortlist button as is for now if it's bulk, or update it to loop?
-      // The user said "not asking the commant after changing status".
-      // The shortlist button is a bulk action. Bulk actions with comments are tricky.
-      // Let's focus on the single status change dropdown first.
+    }
+    if (pendingAction.remaining) {
+      setSelectedCandidates(pendingAction.remaining);
+      if (pendingAction.remaining.length) {
+        reviewSelected(pendingAction.newStatus === "Rejected" ? "Rejected" : "Shortlisted", pendingAction.remaining);
+        return;
+      }
     }
 
     setStatusModalOpen(false);
@@ -880,29 +889,16 @@ const CandidatesList = () => {
 
             <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide">
               <button
-                onClick={async () => {
-                  if (!user?._id || selectedCandidates.length === 0) return;
-                  for (const cid of selectedCandidates) await updateStatus(cid, "Shortlisted", user._id);
-                  toast.success(`${selectedCandidates.length} shortlisted`);
-                  if (id) fetchCandidatesByJob(id);
-                  setSelectedCandidates([]);
-                }}
-                disabled={selectedCandidates.length === 0}
+                onClick={() => reviewSelected("Shortlisted", selectedCandidates)}
+                disabled={!selectedCandidates.length || !["Admin","Manager","Mentor"].includes(user?.designation || "")}
                 className="flex items-center gap-2 px-4 py-2 bg-blue-50 text-blue-600 rounded-xl text-xs font-bold hover:bg-blue-100 transition-all disabled:opacity-50 whitespace-nowrap"
               >
                 <UserCheck size={16} /> Shortlist
               </button>
 
               <button
-                onClick={async () => {
-                  if (!user?._id || selectedCandidates.length === 0) return;
-                  if (!window.confirm(`Reject ${selectedCandidates.length}?`)) return;
-                  for (const cid of selectedCandidates) await updateStatus(cid, "Rejected", user._id);
-                  toast.success(`${selectedCandidates.length} rejected`);
-                  if (id) fetchCandidatesByJob(id);
-                  setSelectedCandidates([]);
-                }}
-                disabled={selectedCandidates.length === 0}
+                onClick={() => reviewSelected("Rejected", selectedCandidates)}
+                disabled={!selectedCandidates.length || !["Admin","Manager","Mentor"].includes(user?.designation || "")}
                 className="flex items-center gap-2 px-4 py-2 bg-red-50 text-red-600 rounded-xl text-xs font-bold hover:bg-red-100 transition-all disabled:opacity-50 whitespace-nowrap"
               >
                 <X size={16} /> Reject
@@ -1095,7 +1091,7 @@ const CandidatesList = () => {
                         { label: 'Upload Date',     value: candidate.createdAt ? formatDate(candidate.createdAt) : null },
                         { label: 'Recruiter',       value: (candidate.createdBy as any)?.name || 'System' },
                         { label: 'Recruiter ATS Score', value: candidate.dynamicFields?.['ATS Score'] ?? '—' },
-                        { label: 'Shortlist ATS Score', value: candidate.status === 'Shortlisted' ? (candidate.dynamicFields?.['Shortlist ATS Score'] ?? '—') : null },
+                        { label: 'Mentor ATS Score', value: candidate.dynamicFields?.['Shortlist ATS Score'] ?? null },
                       ].filter(({ value }) => value != null && value !== "").map((field, idx) => (
                         <div key={idx} className="bg-gray-50 rounded-lg px-3 py-2 border border-gray-100">
                           <p className="text-[9px] font-bold text-gray-400 uppercase tracking-widest mb-0.5">{field.label}</p>
@@ -1627,6 +1623,7 @@ const CandidatesList = () => {
       )}
 
       <StatusUpdateModal
+        key={pendingAction?.candidateId}
         isOpen={statusModalOpen}
         onClose={() => {
           setStatusModalOpen(false);

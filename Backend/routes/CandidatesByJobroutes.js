@@ -385,7 +385,7 @@ router.get("/", async (req, res) => {
                   updatedAt: 1,
                   notes: 1,
                   rejectionReason: 1,
-                  rejectedBy: 1,
+                  lineupApproval: 1, rejectedBy:1,
                   droppedBy: 1,
                   linkedinUrl: 1,
                   portfolioUrl: 1,
@@ -519,6 +519,9 @@ router.post("/", upload.single("resume"), async (req, res) => {
       });
     }
 
+    for (const key of Object.keys(parsedFields || {})) {
+      if (/^(shortlist|mentor)atsscore$/.test(key.toLowerCase().replace(/[^a-z0-9]/g, ""))) delete parsedFields[key];
+    }
     if (creator?.designation === "Recruiter") {
       const rawScore = parsedFields?.["ATS Score"];
       const score = typeof rawScore === "number" || typeof rawScore === "string" && rawScore.trim()
@@ -875,7 +878,7 @@ router.get("/role-based-candidates", (req, res, next) => {
                 dynamicFields: 1,
                 comments: 1,
                 rejectionReason: 1,
-                rejectedBy: 1,
+                lineupApproval: 1, rejectedBy:1,
                 droppedBy: 1,
                 interviewStageHistory: 1,
                 statusHistory: 1,
@@ -1234,6 +1237,14 @@ router.put("/:id", ...guard, upload.single("resume"), async (req, res) => {
 
     // Check dynamic fields changes
     const oldFields = existingCandidate.dynamicFields || {};
+    // Ordinary profile edits must not replace an assessment from a status update.
+    for (const key of Object.keys(parsedFields)) {
+      if (/^(shortlist|mentor)atsscore$/.test(key.toLowerCase().replace(/[^a-z0-9]/g, ""))) delete parsedFields[key];
+    }
+    for (const key of Object.keys(oldFields)) {
+      if (/^(shortlist|mentor)atsscore$/.test(key.toLowerCase().replace(/[^a-z0-9]/g, "")) ||
+          (key === "ATS Score" && !String(parsedFields[key] ?? "").trim())) parsedFields[key] = oldFields[key];
+    }
     for (const [key, newValue] of Object.entries(parsedFields)) {
       const oldValue = oldFields[key];
       if (oldValue !== newValue) {
@@ -1467,14 +1478,16 @@ const updateCandidateStatus = async (req, res) => {
       updateData.pipelineArchivedAt = null;
     }
 
-    if (atsScore !== undefined) {
+    if (atsScore !== undefined || status === "Shortlisted" || status === "Rejected") {
       const score = typeof atsScore === "string" && atsScore.trim() ? Number(atsScore) : NaN;
-      if (status !== "Shortlisted" || !Number.isFinite(score) || score < 0 || score > 100) {
-        return res.status(400).json({ success: false, message: "Enter an ATS Score between 0 and 100 when shortlisting." });
+      const scoreStage = ["Shortlisted", "Interviewed", "Selected", "Joined", "Dropped"].includes(status) ||
+        status === "Rejected";
+      if (!scoreStage || !Number.isFinite(score) || score < 0 || score > 100) {
+        return res.status(400).json({ success: false, message: "Use a score from 0 to 100 at shortlist or a later review stage." });
       }
-      const reviewer = mongoose.isValidObjectId(role) ? await User.findById(role).select("designation") : null;
+      const reviewer = req.user;
       if (!["Admin", "Mentor", "Manager"].includes(reviewer?.designation)) {
-        return res.status(403).json({ success: false, message: "Only admins, mentors, and managers can update the ATS Score when shortlisting." });
+        return res.status(403).json({ success: false, message: "Only admins, mentors, and managers can update the mentor ATS score." });
       }
       updateData["dynamicFields.Shortlist ATS Score"] = String(score);
     }
@@ -1561,10 +1574,7 @@ const updateCandidateStatus = async (req, res) => {
     // Handle Offered CTC
     const { offeredCTC } = req.body;
     if (offeredCTC) {
-      if (!updateData.dynamicFields) {
-        updateData.dynamicFields = { ...existingCandidate.dynamicFields };
-      }
-      updateData.dynamicFields["Offered CTC"] = offeredCTC;
+      updateData["dynamicFields.Offered CTC"] = offeredCTC;
       changes.push({
         field: 'Offered CTC',
         oldValue: existingCandidate.dynamicFields?.["Offered CTC"] || 'Not set',
