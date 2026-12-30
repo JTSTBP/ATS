@@ -1,3 +1,4 @@
+import ProfileSource from "./ProfileSource";
 import {AnswerFields,questions} from "../Common/Screening";
 import { Autocomplete, TextField, createFilterOptions } from "@mui/material";
 import { useState, useEffect, useMemo, useRef } from "react";
@@ -30,7 +31,7 @@ const uploadFields = [
 const fieldKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 function mergeUploadFields(configured: NonNullable<Job["candidateFields"]>) {
-    const remaining = [...configured];
+    const remaining = configured.filter(field => !["profilesource","candidatesource","source","contactsource"].includes(fieldKey(field.name)));
     const standard = uploadFields.map(field => {
         const index = remaining.findIndex(item => [fieldKey(field.name), ...field.aliases].includes(fieldKey(item.name)));
         const configuredField = index === -1 ? undefined : remaining.splice(index, 1)[0];
@@ -98,6 +99,7 @@ export default function UploadCandidatePage() {
                 initialData[field.name] = "";
             });
             setFormData(initialData);
+            setContactSource("");
 
             const initialScreening: Record<string, string> = {};
             job.screeningQuestions?.forEach((q, index) => {
@@ -244,6 +246,7 @@ export default function UploadCandidatePage() {
     const { createCandidate } = useCandidateContext();
     const { user } = useAuth();
 
+    const [contactSource, setContactSource] = useState("");
     const [atsScore, setAtsScore] = useState("");
 
     const draftKey='candidate-upload:'+user?._id+':'+jobId;
@@ -253,11 +256,11 @@ export default function UploadCandidatePage() {
         if(restore){
           const raw=sessionStorage.getItem(draftKey);
           if(!raw){setDraftNote('No saved draft for this role.');return}
-          const d=JSON.parse(raw);setFormData(d.formData);setAtsScore(d.atsScore);
+          const d=JSON.parse(raw);setFormData(d.formData);setAtsScore(d.atsScore);setContactSource(d.contactSource || "");
           setScreeningAnswers(Object.fromEntries(questions(job).map((q,i)=>['question_'+i,d.answers[q.question]||''])));
           setDraftNote('Restored. Check the details and attach the correct resume.')
         }else{
-          sessionStorage.setItem(draftKey,JSON.stringify({formData,atsScore,answers:Object.fromEntries(questions(job).map((q,i)=>[q.question,screeningAnswers['question_'+i]]))}));
+          sessionStorage.setItem(draftKey,JSON.stringify({formData,atsScore,contactSource,answers:Object.fromEntries(questions(job).map((q,i)=>[q.question,screeningAnswers['question_'+i]]))}));
           setDraftNote('Draft saved in this tab without the resume.')
         }
       }catch{setDraftNote('Draft storage unavailable.')}
@@ -265,6 +268,7 @@ export default function UploadCandidatePage() {
     const handleUpload = async () => {
         if (!file || !job) return;
 
+        if (!contactSource) { alert("Select where you found this profile."); return; }
         const score = Number(atsScore);
         if (!atsScore.trim() || !Number.isFinite(score) || score < 0 || score > 100) {
             alert("Enter an ATS Score between 0 and 100.");
@@ -295,6 +299,7 @@ export default function UploadCandidatePage() {
         try {
             const payload = {
                 jobId: job._id as string,
+                contactSource,
                 createdBy: user?._id || "",
                 dynamicFields: {
                     ...formData,
@@ -414,6 +419,7 @@ export default function UploadCandidatePage() {
                             {file && <button type="button" className="candidate-upload-remove" disabled={uploading} onClick={() => {
                                 clearAutofill();
                                 setFile(null);
+                                setContactSource("");
                                 setUploadStatus("idle");
                                 if (fileInput.current) fileInput.current.value = "";
                             }}>Remove</button>}
@@ -431,6 +437,7 @@ export default function UploadCandidatePage() {
                             <SectionHeading title="Role & Compensation" required />
                             <div className="candidate-upload-fields candidate-upload-role">
                                 {fields.filter(field => field.group === "role").map(renderField)}
+                                <ProfileSource value={contactSource} onChange={setContactSource}/>
                                 <div>
                                     <label htmlFor="candidate-ats-score">ATS Score <b aria-hidden="true">*</b></label>
                                     <input id="candidate-ats-score" type="number" min={0} max={100} step="any" required value={atsScore} onChange={event => setAtsScore(event.target.value)} placeholder="0 to 100" />

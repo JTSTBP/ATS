@@ -1,4 +1,5 @@
 type CandidatePresentationInput = {
+  contactSource?: string | null;
   dynamicFields?: Record<string, unknown>;
   name?: string;
   email?: string;
@@ -69,6 +70,7 @@ export function candidatePresentation(candidate: CandidatePresentationInput, now
     ctc: current && expected ? `${money(current)} – ${money(expected)}` : money(current || expected) || '—',
     experience: /^\d+(\.\d+)?$/.test(experience) ? `${experience} Yrs` : experience || '—',
     notice: /^\d+$/.test(notice) ? `${notice} Days` : notice || '—',
+    source: candidate.contactSource || read("Profile Source","Candidate Source","Source"),
     scoreBadge, scoreHint, recruiterScore, mentorVisible: useMentor,
     aiMatch: Number.isFinite(score) && score >= 0 && score <= 100 ? score : null,
     stage: `Stage ${Math.max(0, stageIndex) + 1}: ${stage}`, lastAction,

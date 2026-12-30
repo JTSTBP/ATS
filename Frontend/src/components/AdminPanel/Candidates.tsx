@@ -660,6 +660,7 @@ export const AdminCandidates = ({ initialJobTitleFilter = "all", initialFormOpen
                                 <span className="candidate-card-date"><CalendarDays aria-hidden="true" />{candidate.createdAt ? formatDate(candidate.createdAt) : "—"}</span>
                                 <span className={`candidate-requirement-badge ${candidate.jobId?.status === "Closed" ? "is-closed" : ""}`}><span />{candidate.jobId?.status || "Open"} Requirement</span>
                                 <span className="candidate-stage-badge">{profile.stage}</span>
+        {profile.source && <span className="candidate-stage-badge">Source · {profile.source}</span>}
                             </div>
                             <div className="candidate-card-top-right">
                                 <span className="candidate-match-badge" title={profile.scoreHint}><BadgeCheck aria-hidden="true" />{profile.scoreBadge}</span>

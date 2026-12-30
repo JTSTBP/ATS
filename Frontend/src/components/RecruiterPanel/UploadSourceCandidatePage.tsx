@@ -1,3 +1,4 @@
+import ProfileSource from "./ProfileSource";
 import "../AdminPanel/candidate-design.css";
 import { useState, useEffect } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
@@ -80,6 +81,7 @@ export default function UploadSourceCandidatePage() {
 
   // Step and Save state
   const [step, setStep] = useState<"upload" | "edit" | "success">("upload");
+  const [contactSource, setContactSource] = useState("");
   const [saving, setSaving] = useState<boolean>(false);
 
   // Determine the correct back path based on active role/panel
@@ -319,6 +321,7 @@ export default function UploadSourceCandidatePage() {
 
   // Save Sourced Candidate
   const handleSaveCandidate = async () => {
+    if (!contactSource) { toast.error("Select where you found this profile."); return; }
     if (!validateForm() || !activeJobId) return;
 
     // Duplicate validation based on email and phone number
@@ -337,6 +340,7 @@ export default function UploadSourceCandidatePage() {
     try {
       const payload = {
         ...candidateData,
+        contactSource,
         requirementId: activeJobId,
         resumeFileUrl
       };
@@ -357,6 +361,7 @@ export default function UploadSourceCandidatePage() {
 
   // Clear/Reset state
   const resetUpload = () => {
+    setContactSource("");
     setFile(null);
     setResumeFileUrl("");
     setCandidateData({
@@ -646,11 +651,12 @@ export default function UploadSourceCandidatePage() {
               <div className="border-b border-slate-100 bg-slate-50/50 px-6 py-4 flex items-center justify-between">
                 <span className="text-sm font-bold text-slate-700 uppercase tracking-wider">Candidate Profile Review</span>
                 <span className="text-xs bg-slate-200 text-slate-700 px-3 py-1 rounded-full font-semibold">
-                  Source: Resume Upload
+                  Resume Upload
                 </span>
               </div>
 
               <div className="p-6 md:p-8 space-y-8">
+                <ProfileSource value={contactSource} onChange={setContactSource}/>
                 {/* Core Personal Details */}
                 <div>
                   <h3 className="text-base font-bold text-slate-800 border-b border-slate-100 pb-2 mb-4 flex items-center gap-2">

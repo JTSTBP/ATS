@@ -164,7 +164,10 @@ router.post("/save", protect, async (req, res) => {
       });
     }
 
+    const contactSource = require('../utils/profileSource').profileSource(null,req.body.contactSource);
+    if (!contactSource) return res.status(400).json({success:false,message:"Select a profile source."});
     const sourcedCandidate = new SourcedCandidate({
+      contactSource,
       recruiterId,
       requirementId,
       resumeFileUrl,

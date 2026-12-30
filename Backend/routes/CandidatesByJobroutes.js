@@ -373,7 +373,7 @@ router.get("/", async (req, res) => {
               {
                 $project: {
                   _id: 1,
-                  dynamicFields: 1,
+                  dynamicFields:1, contactSource: 1,
                   resumeUrl: 1,
                   status: 1,
                   interviewStage: 1,
@@ -522,7 +522,16 @@ router.post("/", upload.single("resume"), async (req, res) => {
     for (const key of Object.keys(parsedFields || {})) {
       if (/^(shortlist|mentor)atsscore$/.test(key.toLowerCase().replace(/[^a-z0-9]/g, ""))) delete parsedFields[key];
     }
+    const {profileSource, sourceField} = require("../utils/profileSource");
+    const contactSource = profileSource(null, req.body.contactSource);
     if (creator?.designation === "Recruiter") {
+      if (!contactSource) {
+        if (req.file) await deleteFile(req.file.location || req.file.path);
+        return res.status(400).json({success:false,message:"Select LinkedIn, Naukri or Other as the profile source."});
+      }
+      for (const field of job.candidateFields || []) {
+        if (sourceField(field.name)) parsedFields[field.name] = contactSource;
+      }
       const rawScore = parsedFields?.["ATS Score"];
       const score = typeof rawScore === "number" || typeof rawScore === "string" && rawScore.trim()
         ? Number(rawScore)
@@ -595,6 +604,7 @@ router.post("/", upload.single("resume"), async (req, res) => {
       return res.status(400).json({success:false,message:'Complete the required screening answers before submitting.'});
     }
     const candidate = new Candidate({
+      contactSource,
       jobId: req.body.jobId,
       createdBy: req.body.createdBy,
       linkedinUrl: req.body.linkedinUrl,
@@ -627,7 +637,7 @@ router.post("/", upload.single("resume"), async (req, res) => {
           jobTitle,
           status: candidate.status,
           resumeUploaded: Boolean(req.file),
-          source: parsedFields.Source || parsedFields.source || "",
+          source: contactSource || parsedFields.Source || parsedFields.source || "",
         },
       }
     );
@@ -875,7 +885,7 @@ router.get("/role-based-candidates", (req, res, next) => {
                 linkedinUrl: 1,
                 portfolioUrl: 1,
                 notes: 1,
-                dynamicFields: 1,
+                dynamicFields:1, contactSource: 1,
                 comments: 1,
                 rejectionReason: 1,
                 lineupApproval: 1, rejectedBy:1,

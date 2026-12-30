@@ -15,7 +15,8 @@ function validateCandidateContact(body = {}, { hasResume = false, allowLegacySou
   if ((social || !contactSource) && !name) return { error: 'Candidate name is required' };
   if ((jobBoard || !contactSource) && (!email || !phoneNumber)) return { error: 'Email and phone number are required for this source' };
   if (jobBoard && !hasResume) return { error: 'CV/resume is required for Shine and Naukri candidates' };
-  if (social && !linkedinProfile) return { error: 'A valid LinkedIn profile link is required for LinkedIn and Other candidates' };
+  if (contactSource === 'LinkedIn' && !linkedinProfile) return { error: 'A valid LinkedIn profile link is required for LinkedIn candidates' };
+  if (contactSource === 'Other' && !linkedinProfile && !phoneNumber && !email) return { error: 'Enter an email, phone number or LinkedIn profile for this candidate' };
   if (linkedinProfile === null) return { error: 'Enter a valid HTTPS LinkedIn profile link' };
   if (email && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)) return { error: 'Invalid candidate email' };
   if (phoneNumber && !/^\d{10,15}$/.test(phoneNumber.replace(/\D/g, ''))) return { error: 'Enter a valid phone number' };

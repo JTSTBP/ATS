@@ -1451,7 +1451,7 @@ router.get("/candidates/:candidateId/lineup" , async (req, res) => {
   try {
     const { candidate, job } = await assertCandidateAccess(req, req.params.candidateId);
     if (!candidate) return res.status(404).json({ success: false, message: "Candidate not found" });
-    res.json({ success: true, ...getLineupForm(candidate, job), hasResume: Boolean(candidate.resumeFileUrl), jobTitle: job.title });
+    res.json({ success: true, ...getLineupForm(candidate, job), contactSource: candidate.contactSource || null, hasResume: Boolean(candidate.resumeFileUrl), jobTitle: job.title });
   } catch (error) { res.status(500).json({ success: false, message: "Failed to load mandatory fields" }); }
 });
 
@@ -1460,13 +1460,19 @@ router.post("/candidates/:candidateId/lineup", async (req, res) => {
     const { candidate, job } = await assertCandidateAccess(req, req.params.candidateId);
     if (!candidate) return res.status(404).json({ success: false, message: "Candidate not found" });
     if (req.user.designation === "Recruiter" && job.status !== "Open") return res.status(403).json({ success: false, message: "Candidates can only be converted for open requirements" });
+    const {profileSource, sourceField} = require('../utils/profileSource');
+    const contactSource = profileSource(candidate.contactSource, req.body.contactSource);
+    if (!contactSource) return res.status(400).json({success:false,message:"Select a profile source before converting."});
     const form = getLineupForm(candidate, job);
     const { errors, dynamicFields } = validateLineupFields(form.fields, { ...form.values, ...(req.body.dynamicFields || {}) });
     if (errors.length) return res.status(400).json({ success: false, message: "Complete the mandatory fields before converting", errors });
+    for (const field of job.candidateFields || []) {
+      if (sourceField(field.name)) dynamicFields[field.name] = contactSource;
+    }
     const screening=candidate.screening||[];
     if(job.screeningQuestions?.length && require('../services/workflow').missing(job,screening).length) return res.status(400).json({message:'Save the required answers under Screening before Lineup.'});
     (job.screeningQuestions||[]).forEach((q,i)=>{dynamicFields['question_'+i]=screening.find(a=>a.question===q)?.answer||''});
-    const pipelineEvents=[{action:'Sourced · '+(candidate.contactSource||'Other'),timestamp:candidate.createdAt}];
+    const pipelineEvents=[{action:'Sourced · '+contactSource,timestamp:candidate.createdAt}];
     for(const [key,label] of Object.entries({linkedinSentAt:'Request sent',linkedinAcceptedAt:'Accepted',linkedinMessagedAt:'Message sent',linkedinFollowedUpAt:'First follow-up',linkedinFinalFollowUpAt:'Final follow-up'})){
       if(candidate[key])pipelineEvents.push({action:'LinkedIn · '+label,timestamp:candidate[key]});
     }
@@ -1476,7 +1482,7 @@ router.post("/candidates/:candidateId/lineup", async (req, res) => {
     if (!normal) {
       const block = await getCandidateAdditionBlock(req, job, dynamicFields.Email, dynamicFields.Phone, false);
       if (!block.canAdd) return res.status(409).json({ success: false, ...block });
-      normal = await CandidateByJob.create({ _id: candidate._id, pipelineEvents, screening, pipelineTags:candidate.pipelineTags, jobId: job._id, createdBy: candidate.recruiterId?._id || candidate.recruiterId, sourceCreatedAt: candidate.createdAt, contactSource: candidate.contactSource || null, dynamicFields, resumeUrl: candidate.resumeFileUrl, linkedinUrl: candidate.linkedinProfile, notes: "Converted to lineup from Follow-ups", status: "New" });
+      normal = await CandidateByJob.create({ _id: candidate._id, pipelineEvents, screening, pipelineTags:candidate.pipelineTags, jobId: job._id, createdBy: candidate.recruiterId?._id || candidate.recruiterId, sourceCreatedAt: candidate.createdAt, contactSource, dynamicFields, resumeUrl: candidate.resumeFileUrl, linkedinUrl: candidate.linkedinProfile, notes: "Converted to lineup from Follow-ups", status: "New" });
     }
     // Stop the source workflow before removing its profile. Preserve its history for audit.
     await Communication.updateMany({ candidateId: candidate._id, status: { $in: ["generated", "reviewed", "scheduled", "failed"] } }, { $set: { status: "stopped", stoppedAt: new Date(), stopReason: "converted_to_lineup" } });

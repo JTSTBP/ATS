@@ -63,6 +63,7 @@ export default function CandidateProfileCard({ candidate, resume, status, action
         <span className="candidate-card-date"><CalendarDays aria-hidden="true" />{candidate.createdAt ? formatDate(candidate.createdAt) : '—'}</span>
         <span className={`candidate-requirement-badge ${job.status === 'Closed' ? 'is-closed' : ''}`}><span />{job.status || 'Open'} Requirement</span>
         <span className="candidate-stage-badge">{profile.stage}</span>
+        {profile.source && <span className="candidate-stage-badge">Source · {profile.source}</span>}
       </div>
       <div className="candidate-card-top-right">
         {(!onScoreSaved || profile.recruiterScore !== null || profile.mentorVisible) && <span className="candidate-match-badge" title={profile.scoreHint}><BadgeCheck aria-hidden="true" />{profile.scoreBadge}</span>}

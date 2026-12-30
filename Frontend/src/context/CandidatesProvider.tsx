@@ -9,6 +9,7 @@ const API_BASE_URL =
 const API_URL = `${API_BASE_URL}/api/CandidatesJob`;
 
 type Candidate = {
+  contactSource?: string | null;
   _id?: string;
   jobId: string | any;
   createdBy: string | any;
@@ -349,6 +350,7 @@ export const CandidateProvider: React.FC<{ children: React.ReactNode }> = ({
 
       // Append all normal fields
       if (jobId) formData.append("jobId", jobId);
+      if (candidate.contactSource) formData.append("contactSource", candidate.contactSource);
       if (createdBy) formData.append("createdBy", createdBy);
       formData.append("linkedinUrl", candidate.linkedinUrl || "");
       formData.append("portfolioUrl", candidate.portfolioUrl || "");

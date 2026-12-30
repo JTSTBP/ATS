@@ -1,8 +1,9 @@
 const {score, assessmentField} = require('../utils/recruiterScore');
+const {sourceField} = require('../utils/profileSource');
 const fieldKey = value => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
 const getLineupForm = (candidate, job) => {
-  const fields = (job.candidateFields || []).filter(field => !assessmentField(field.name)).map(field => ({
+  const fields = (job.candidateFields || []).filter(field => !assessmentField(field.name) && !sourceField(field.name)).map(field => ({
     name: field.name, type: field.type, required: Boolean(field.required), options: field.options || [],
   }));
   const defaults = { candidateName: candidate.name || "", Email: candidate.email || "", Phone: candidate.phoneNumber || "" };

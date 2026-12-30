@@ -1,3 +1,4 @@
+import ProfileSource from "./ProfileSource";
 import {SourceScreen} from "../Common/Screening";
 import { Autocomplete, TextField } from "@mui/material";
 import CompanionDownload from "./CompanionDownload";
@@ -171,9 +172,9 @@ export default function FollowUps() {
     resume: null,
   });
   const candidateJobBoard = ['Shine', 'Naukri'].includes(candidateForm.contactSource);
-  const candidateSocial = ['LinkedIn', 'Other'].includes(candidateForm.contactSource);
+  const candidateSocial = candidateForm.contactSource === 'LinkedIn';
   const candidateLegacy = Boolean(editingCandidate) && !candidateForm.contactSource;
-  const candidateNameRequired = candidateSocial || candidateLegacy;
+  const candidateNameRequired = candidateSocial || candidateForm.contactSource === 'Other' || candidateLegacy;
   const candidateContactsRequired = candidateJobBoard || candidateLegacy;
   const candidateResumeRequired = candidateJobBoard && !editingCandidate?.resumeUrl;
   const [callForm, setCallForm] = useState<any>({
@@ -227,6 +228,7 @@ export default function FollowUps() {
 
   const [lineupCandidate, setLineupCandidate] = useState<any>(null);
   const [lineupFields, setLineupFields] = useState<any[]>([]);
+  const [lineupSource, setLineupSource] = useState("");
   const [lineupValues, setLineupValues] = useState<Record<string, any>>({});
   const [lineupErrors, setLineupErrors] = useState<string[]>([]);
 
@@ -640,7 +642,8 @@ export default function FollowUps() {
       setLineupFields(data.fields || []);
       setLineupValues(data.values || {});
       setLineupErrors([]);
-      setLineupCandidate(candidate);
+      setLineupSource(data.contactSource || "");
+      setLineupCandidate({...candidate,contactSource:data.contactSource || null});
     } catch (error: any) { toast.error(error.response?.data?.message || "Failed to load required fields"); }
     finally { setSaving(""); }
   };
@@ -651,7 +654,7 @@ export default function FollowUps() {
     setSaving("convert-lineup");
     setLineupErrors([]);
     try {
-      await axios.post(`${API_URL}/candidates/${lineupCandidate._id}/lineup`, { dynamicFields: lineupValues });
+      await axios.post(`${API_URL}/candidates/${lineupCandidate._id}/lineup`, { dynamicFields: lineupValues, contactSource: lineupSource });
       const id = lineupCandidate._id;
       setLineupCandidate(null);
       setCandidates(prev => prev.filter(candidate => candidate._id !== id));
@@ -1294,6 +1297,9 @@ export default function FollowUps() {
       {lineupCandidate && <ModalShell title={`Convert to lineup — ${lineupCandidate.name}`} onClose={() => { if (saving !== "convert-lineup") setLineupCandidate(null); }}>
         <form onSubmit={convertToLineup} className="space-y-4">
           <p className="text-sm leading-6 text-slate-600">Complete the required fields marked * and review the profile. Converting moves this profile into the requirement's normal candidate list and removes it from the sourced list.</p>
+          {lineupCandidate.contactSource
+            ? <p className="text-sm font-semibold text-slate-700">Profile source · {lineupCandidate.contactSource}</p>
+            : <ProfileSource value={lineupSource} onChange={setLineupSource}/>}
           {lineupErrors.length > 0 && <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{lineupErrors.map((error, index) => <p key={index}>{error}</p>)}</div>}
           <div className="grid gap-4 sm:grid-cols-2">{lineupFields.map(field => <label key={field.name} className={`block text-sm font-semibold text-slate-600 ${field.type === "textarea" ? "sm:col-span-2" : ""}`}>
             {field.name === "ATS Score" ? "Recruiter ATS score (0–100)" : field.name.replace(/([a-z])([A-Z])/g, "$1 $2")}{field.required ? " *" : ""}
@@ -1321,8 +1327,8 @@ export default function FollowUps() {
               noOptionsText={pickerStatus || 'No matching recruiter'}
               renderInput={params => <TextField {...params} required label="Allocated recruiter"
                 placeholder="Search name or email" helperText={pickerStatus} />} />}
-            <label className="block md:col-span-2"><span className="text-xs font-bold text-slate-600">Source{!editingCandidate || editingCandidate.contactSource ? ' *' : ' (optional)'}</span><select required={!editingCandidate || Boolean(editingCandidate.contactSource)} value={candidateForm.contactSource || ''} onChange={event => setCandidateForm({ ...candidateForm, contactSource: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500"><option value="">Select source</option>{['Shine', 'Naukri', 'LinkedIn', 'Other'].map(source => <option key={source} value={source}>{source}</option>)}</select></label>
-            <p className="md:col-span-2 text-xs text-slate-500">{candidateJobBoard ? 'Email, phone number and CV/resume are required for this source.' : candidateSocial ? 'Candidate name and LinkedIn profile are required. Email, phone number and CV/resume are optional.' : 'Select the source to see which fields are required.'}</p>
+            <label className="block md:col-span-2"><span className="text-xs font-bold text-slate-600">Source{!editingCandidate || editingCandidate.contactSource ? ' *' : ' (optional)'}</span><select required={!editingCandidate || Boolean(editingCandidate.contactSource)} value={candidateForm.contactSource || ''} onChange={event => setCandidateForm({ ...candidateForm, contactSource: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500"><option value="">Select source</option>{(editingCandidate?.contactSource === 'Shine' ? ['Shine'] : ['LinkedIn', 'Naukri', 'Other']).map(source => <option key={source} value={source}>{source}</option>)}</select></label>
+            <p className="md:col-span-2 text-xs text-slate-500">{candidateJobBoard ? 'Email, phone number and CV/resume are required for this source.' : candidateSocial ? 'Candidate name and LinkedIn profile are required. Email, phone number and CV/resume are optional.' : candidateForm.contactSource === 'Other' ? 'Enter a name and at least one contact method (email, phone or LinkedIn).' : 'Select the source to see which fields are required.'}</p>
             {[
               ["candidateName", `Candidate Name${candidateNameRequired ? " *" : " (optional)"}`],
               ["email", `Email${candidateContactsRequired ? " *" : " (optional)"}`],
