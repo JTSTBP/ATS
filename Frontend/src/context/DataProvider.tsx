@@ -71,6 +71,7 @@ type JobContextType = {
     currentPage: number;
     totalPages: number;
     totalJobs: number;
+    stats?: { activeClients: number; positionsLeft: number; activeJobs: number };
   };
   fetchPaginatedJobs: (
     page: number,
@@ -102,14 +103,17 @@ export const JobProvider: React.FC<{ children: React.ReactNode }> = ({
     currentPage: 1,
     totalPages: 1,
     totalJobs: 0,
+    stats: undefined as { activeClients: number; positionsLeft: number; activeJobs: number } | undefined,
   });
 
   // 🔹 Fetch paginated jobs
+  const jobsRequest = React.useRef(0);
   const fetchPaginatedJobs = useCallback(async (
     page: number,
     limit: number,
     filters: any = {}
   ) => {
+    const request = ++jobsRequest.current;
     setLoading(true);
     try {
       const params = {
@@ -122,21 +126,24 @@ export const JobProvider: React.FC<{ children: React.ReactNode }> = ({
       const res = await fetch(`${API_URL}?${queryParams}`);
       const data = await res.json();
 
+      if (request !== jobsRequest.current) return;
       if (data.success) {
         setPaginatedJobs(data.jobs);
         setPagination({
           currentPage: data.currentPage,
           totalPages: data.totalPages,
-          totalJobs: data.totalJobs
+          totalJobs: data.totalJobs, stats: data.stats
         });
       } else {
         throw new Error(data.message || "Failed to load jobs");
       }
     } catch (err: any) {
+      if (request !== jobsRequest.current) return;
       setError(err.message);
+      setPagination(prev => ({...prev, stats: undefined}));
       toast.error("Failed to load jobs");
     } finally {
-      setLoading(false);
+      if (request === jobsRequest.current) setLoading(false);
     }
   }, []);
 
@@ -313,7 +320,7 @@ export const JobProvider: React.FC<{ children: React.ReactNode }> = ({
         setPagination({
           currentPage: data.currentPage,
           totalPages: data.totalPages,
-          totalJobs: data.totalJobs
+          totalJobs: data.totalJobs, stats: undefined
         });
       } else {
         throw new Error(data.message || "Failed to load assigned jobs");

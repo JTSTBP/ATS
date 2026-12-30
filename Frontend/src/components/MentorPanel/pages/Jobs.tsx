@@ -11,7 +11,6 @@ import {
 } from "lucide-react";
 import { JobForm } from "./JobForm";
 import { useJobContext } from "../../../context/DataProvider";
-import { useCandidateContext } from "../../../context/CandidatesProvider"; // Added
 import { JobDetailsModal } from "./JobDetailedView";
 import { useAuth } from "../../../context/AuthProvider";
 import JobCard from "./Job/listjobs";
@@ -63,12 +62,10 @@ export const JobsManager = ({
     loading: staffLoading,
     deleteJob,
     updateJobStatus,
-    jobs
   } = useJobContext();
 
   const { users, fetchUsers } = useUserContext(); // Added to get reportees for scoping
   const { fetchClients } = useClientsContext(); // Added
-  const { candidates, fetchallCandidates } = useCandidateContext(); // Get all candidates
 
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -93,90 +90,12 @@ export const JobsManager = ({
   };
 
 
-  // Fetch candidates and users for stats calculation
+  // Load filter options. Counts come from the filtered requirements response.
   useEffect(() => {
     if (recruiterView) return;
-    fetchallCandidates();
     fetchUsers();
     fetchClients();
   }, [recruiterView]);
-
-  // Scoping logic for Stats
-  const scopedData = useMemo(() => {
-    if (recruiterView) return { scopedJobs: [], scopedCandidates: [] };
-    if (!user || !jobs || !candidates || !users) return { scopedJobs: jobs, scopedCandidates: candidates };
-
-    // Admin sees all
-    if (user.designation === "Admin") return { scopedJobs: jobs, scopedCandidates: candidates };
-
-    const isReportee = (u: any, parentId: string) => {
-      if (!parentId) return false;
-      const pidStr = String(parentId);
-      const isDirect = String(u?.reporter?._id || u?.reporter) === pidStr;
-      const isSecondary = Array.isArray(u?.secondary_managers) && 
-        u.secondary_managers.some((sm: any) => String(sm?._id || sm) === pidStr);
-      return isDirect || isSecondary;
-    };
-
-    const directReportees = users.filter((u: any) => isReportee(u, user._id));
-
-    const directMentors = directReportees.filter((u: any) => u.designation?.toLowerCase() === "mentor");
-    const directMentorIds = directMentors.map((u: any) => String(u._id));
-
-    let allReporteeIds = [...directReportees.map((u: any) => String(u._id))];
-    if (user.designation?.toLowerCase() === "manager") {
-      directReportees.forEach((mentor: any) => {
-        const mentorReportees = users.filter((u: any) => isReportee(u, mentor._id));
-        allReporteeIds = [...allReporteeIds, ...mentorReportees.map((u: any) => String(u._id))];
-      });
-    }
-
-    const scopedJobs = jobs.filter((job: any) => {
-      const creatorId = job.CreatedBy?._id || job.CreatedBy;
-
-      let isCreatorOrReportee = false;
-      let checkIds = allReporteeIds;
-
-      if (user.designation === "Manager") {
-        // Manager: see jobs created by self, mentors, and recruiters in their team
-        isCreatorOrReportee = creatorId === user._id || allReporteeIds.includes(String(creatorId));
-        checkIds = directMentorIds; // For Mentors, check direct Mentors
-      } else if (user.designation === "Mentor") {
-        // Mentor: specifically see jobs created by themselves,
-        // OR where they are assigned as mentors,
-        // OR where they or their team are assigned as recruiters
-        isCreatorOrReportee = creatorId === user._id;
-        checkIds = []; // No extra checkIds for assignedMentors (only themselves)
-      } else {
-        // Recruiter and others
-        isCreatorOrReportee = creatorId === user._id || allReporteeIds.includes(creatorId);
-        checkIds = allReporteeIds;
-      }
-
-      // Visibility for Assigned Recruiters and Assigned Mentors
-      const assignedRecruiters = job.assignedRecruiters || [];
-      const assignedMentors = job.assignedMentors || [];
-
-      const isAssignedRecruiter = assignedRecruiters.some((recId: any) => {
-        const id = typeof recId === 'object' ? recId._id : recId;
-        return id === user._id || allReporteeIds.includes(id);
-      });
-
-      const isAssignedMentor = assignedMentors.some((mId: any) => {
-        const id = typeof mId === 'object' ? mId._id : mId;
-        return id === user._id || checkIds.includes(id);
-      });
-
-      return isCreatorOrReportee || isAssignedRecruiter || isAssignedMentor;
-    });
-
-    const scopedCandidates = candidates.filter((c: any) => {
-      const creatorId = c.createdBy?._id || c.createdBy;
-      return creatorId === user._id || allReporteeIds.includes(creatorId);
-    });
-
-    return { scopedJobs, scopedCandidates, allReporteeIds };
-  }, [recruiterView, user, jobs, candidates, users]);
 
   // Team users for dropdowns (scoped to the logged-in user's hierarchy)
   const { createdByUsers, assignedToUsers } = useMemo(() => {
@@ -245,13 +164,6 @@ export const JobsManager = ({
     return { createdByUsers: onlyCreators(team), assignedToUsers: team };
   }, [recruiterView, user, users]);
 
-  const { scopedJobs, scopedCandidates } = scopedData;
-
-
-
-
-
-
   const [showForm, setShowForm] = useState(initialFormOpen);
   const [editingJob, setEditingJob] = useState<any | null>(null);
 
@@ -284,88 +196,16 @@ export const JobsManager = ({
   const [selectedJob, setSelectedJob] = useState<JobType | null>(null);
 
   useEffect(() => {
-    if (filterCreatedBy === "all") return;
+    if (filterCreatedBy === "all" || !createdByUsers.length) return;
     const isValidCreatedBy = createdByUsers.some((u: any) => String(u._id) === String(filterCreatedBy));
     if (!isValidCreatedBy) {
       setFilterCreatedBy("all");
     }
   }, [createdByUsers, filterCreatedBy]);
 
-  // Calculate Stats
-  const staffStats = useMemo(() => {
-    // Apply filters to scopedJobs for stats calculation
-    const filteredJobsForStats = scopedJobs.filter((job: any) => {
-      // 1. Status Filter (mirroring server logic)
-      if (filterStatus !== "all" && job.status !== filterStatus) return false;
-
-      // 2. Search Filter (Title, Dept, Location, Employment Type)
-      if (searchTerm) {
-        const searchRegex = new RegExp(searchTerm, "i");
-        const locationMatch = Array.isArray(job.location)
-          ? job.location.some((loc: any) => searchRegex.test(loc.name))
-          : searchRegex.test(job.location || "");
-
-        const basicMatch = searchRegex.test(job.title || "") ||
-          searchRegex.test(job.department || "") ||
-          searchRegex.test(job.employmentType || "");
-
-        if (!basicMatch && !locationMatch) return false;
-      }
-
-      // 3. Client Search Filter
-      if (clientSearchTerm) {
-        const clientSearchRegex = new RegExp(clientSearchTerm, "i");
-        if (!clientSearchRegex.test(job.clientId?.companyName || "")) return false;
-      }
-
-      return true;
-    });
-
-    const openJobsInFiltered = filteredJobsForStats.filter(j => j.status === 'Open');
-    const openJobIdsInFiltered = new Set(openJobsInFiltered.map(j => (j._id || "").toString()));
-
-    const getCandidateJobId = (c: any) => {
-      const jid = c.jobId?._id || c.jobId;
-      return jid ? String(jid) : null;
-    };
-
-    const isOpenJobCandidate = (c: any) => {
-      const jid = getCandidateJobId(c);
-      return jid && openJobIdsInFiltered.has(jid);
-    };
-
-    // 1. Active Jobs (Open jobs in the filtered set)
-    const activeJobsCount = openJobsInFiltered.length;
-
-    // 2. Active Clients (Unique clients linked to Open jobs in the filtered set)
-    const uniqueClientIds = new Set(
-      openJobsInFiltered
-        .map(j => {
-          const cid = j.clientId;
-          if (!cid) return null;
-          return typeof cid === "object" && cid._id ? cid._id : String(cid);
-        })
-        .filter(Boolean)
-    );
-    const activeClientsCount = uniqueClientIds.size;
-
-    // 3. Positions Left (Calculated for Open jobs in the filtered set: sum(positions) - sum(joined))
-    const totalPositions = openJobsInFiltered.reduce((sum, job) => sum + (Number(job.noOfPositions) || 0), 0);
-    const joinedCount = scopedCandidates.filter(c =>
-      c.status === "Joined" && isOpenJobCandidate(c)
-    ).length;
-    const positionsLeftCount = Math.max(0, totalPositions - joinedCount);
-
-    return {
-      activeJobs: activeJobsCount,
-      activeClients: activeClientsCount,
-      positionsLeft: positionsLeftCount
-    };
-  }, [scopedJobs, scopedCandidates, searchTerm, clientSearchTerm, filterStatus]);
-
   // Simulated user permissions
   const canManageJobs = !recruiterView;
-  const stats = recruiterView ? myRequirements?.stats || { activeClients: 0, activeJobs: 0, positionsLeft: 0 } : staffStats;
+  const stats = loading ? undefined : pagination?.stats;
 
   useEffect(() => {
     if (!recruiterView || !user?._id) return;
@@ -412,7 +252,7 @@ export const JobsManager = ({
       });
     }, 300);
     return () => clearTimeout(timer);
-  }, [currentPage, searchTerm, clientSearchTerm, filterStatus, filterCreatedBy, filterAssignedTo, user, recruiterView]);
+  }, [currentPage, searchTerm, clientSearchTerm, filterStatus, filterCreatedBy, filterAssignedTo, user, recruiterView, refreshVersion]);
 
   // Reset to page 1 on filter change
   useEffect(() => {
@@ -492,7 +332,7 @@ export const JobsManager = ({
         <div className="bg-white rounded-2xl shadow-sm p-5 sm:p-6 border border-gray-100 flex justify-between items-center group hover:shadow-md transition-all">
           <div>
             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1 group-hover:text-blue-600 transition-colors">Active Clients</p>
-            <h3 className="text-2xl sm:text-3xl font-extrabold text-gray-800">{stats.activeClients}</h3>
+            <h3 className="text-2xl sm:text-3xl font-extrabold text-gray-800">{stats?.activeClients ?? "—"}</h3>
           </div>
           <div className="bg-blue-50 text-blue-600 p-3 sm:p-4 rounded-2xl group-hover:bg-blue-100 transition-colors">
             <Users size={24} />
@@ -503,7 +343,7 @@ export const JobsManager = ({
         <div className="bg-white rounded-2xl shadow-sm p-5 sm:p-6 border border-gray-100 flex justify-between items-center group hover:shadow-md transition-all">
           <div>
             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1 group-hover:text-emerald-600 transition-colors">Positions Left</p>
-            <h3 className="text-2xl sm:text-3xl font-extrabold text-gray-800">{stats.positionsLeft}</h3>
+            <h3 className="text-2xl sm:text-3xl font-extrabold text-gray-800">{stats?.positionsLeft ?? "—"}</h3>
           </div>
           <div className="bg-emerald-50 text-emerald-600 p-3 sm:p-4 rounded-2xl group-hover:bg-emerald-100 transition-colors">
             <CalendarCheck size={24} />
@@ -514,7 +354,7 @@ export const JobsManager = ({
         <div className="bg-white rounded-2xl shadow-sm p-5 sm:p-6 border border-gray-100 flex justify-between items-center group hover:shadow-md transition-all sm:col-span-2 lg:col-span-1">
           <div>
             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1 group-hover:text-amber-600 transition-colors">Active Requirements</p>
-            <h3 className="text-2xl sm:text-3xl font-extrabold text-gray-800">{stats.activeJobs}</h3>
+            <h3 className="text-2xl sm:text-3xl font-extrabold text-gray-800">{stats?.activeJobs ?? "—"}</h3>
           </div>
           <div className="bg-amber-50 text-amber-600 p-3 sm:p-4 rounded-2xl group-hover:bg-amber-100 transition-colors">
             <Briefcase size={24} />
@@ -653,7 +493,7 @@ export const JobsManager = ({
               readOnly={recruiterView}
               onEdit={canManageJobs ? () => handleEdit(job) : undefined}
               onDelete={canManageJobs ? () => handleDelete(job._id as string) : undefined}
-              onStatusChange={canManageJobs ? (id, status) => updateJobStatus(id, status, user?._id || "") : undefined}
+              onStatusChange={canManageJobs ? async (id, status) => { await updateJobStatus(id, status, user?._id || ""); setRefreshVersion(v => v+1); } : undefined}
               onRefresh={() => {
                 if (recruiterView) { setRefreshVersion(version => version + 1); return; }
                 fetchPaginatedJobs(currentPage, limit, {

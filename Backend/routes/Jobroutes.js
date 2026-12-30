@@ -215,7 +215,7 @@ router.get("/", async (req, res) => {
 
     const query = andConditions.length > 0 ? { $and: andConditions } : {};
 
-    const [jobs, totalJobs] = await Promise.all([
+    const [jobs, totalJobs, summary] = await Promise.all([
       Job.find(query)
         .sort({ createdAt: -1 })
         .populate("assignedRecruiters", "name email")
@@ -230,6 +230,7 @@ router.get("/", async (req, res) => {
         .limit(limitNum)
         .lean(),
       Job.countDocuments(query),
+      require('../utils/requirementStats')(Job, Candidate, query),
     ]);
 
     // 📊 AGGREGATE STATS (New & Shortlisted Counts)
@@ -290,6 +291,7 @@ router.get("/", async (req, res) => {
     res.json({
       success: true,
       jobs: jobsWithStats,
+      stats: summary,
       totalJobs,
       totalPages: Math.ceil(totalJobs / limitNum),
       currentPage: pageNum
@@ -370,23 +372,19 @@ router.get("/my-requirements", protect, async (req, res) => {
       query.clientId = { $in: clients };
     }
 
-    const [jobs, totalJobs, openJobs] = await Promise.all([
+    const [jobs, totalJobs, summary] = await Promise.all([
       Job.find(query)
         .select("title description department location industry requirements employmentType noOfPositions status keySkills salary experience screeningQuestions screeningRules priority closureDate screeningGuidelines stages candidateFields jdFile jdFileName clientId createdAt")
         .populate("clientId", "companyName logo websiteUrl")
         .sort({ createdAt: -1, _id: -1 })
         .skip((page - 1) * limit).limit(limit).lean(),
       Job.countDocuments(query),
-      query.status && query.status !== "Open" ? [] : Job.find({ ...query, status: "Open" }).select("_id clientId noOfPositions").lean(),
+      require('../utils/requirementStats')(Job, Candidate, query),
     ]);
 
-    const Candidate = require("../models/CandidatesByJob");
-    const [counts, joined] = await Promise.all([
-      Candidate.aggregate([
+    const counts = await Candidate.aggregate([
         { $match: { createdBy: recruiterId, jobId: { $in: jobs.map(job => job._id) } } },
         { $group: { _id: { jobId: "$jobId", status: candidateTabStatus }, count: { $sum: 1 } } },
-      ]),
-      Candidate.countDocuments({ createdBy: recruiterId, status: "Joined", jobId: { $in: openJobs.map(job => job._id) } }),
     ]);
     const countsByJob = new Map();
     for (const entry of counts) {
@@ -415,11 +413,7 @@ router.get("/my-requirements", protect, async (req, res) => {
       jobs: scopedJobs,
       totalJobs,
       totalPages: Math.ceil(totalJobs / limit),
-      stats: {
-        activeClients: new Set(openJobs.map(job => job.clientId && String(job.clientId)).filter(Boolean)).size,
-        activeJobs: openJobs.length,
-        positionsLeft: Math.max(0, openJobs.reduce((sum, job) => sum + (job.noOfPositions || 0), 0) - joined),
-      },
+      stats: summary,
     });
   } catch (error) {
     console.error("Error fetching recruiter requirements:", error.message);
