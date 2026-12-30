@@ -505,6 +505,8 @@ export default function Candidates() {
               <section className="candidate-profile-list" aria-label="Candidate profiles" aria-busy={loading}>{paginatedCandidates.map((candidate) => {
                     return (
                       <CandidateProfileCard key={candidate._id} candidate={candidate}
+                        onScoreSaved={user?.designation === "Recruiter" && (candidate.createdBy?._id ?? candidate.createdBy) === user._id
+                          ? () => handlePageChange(pagination.currentPage) : undefined}
 onOpen={() => { setSelectedCandidate(candidate); setIsModalOpen(true); }}
 resume={<>{candidate.resumeUrl ? (
                             <button

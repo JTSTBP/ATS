@@ -1,7 +1,8 @@
+const {score, assessmentField} = require('../utils/recruiterScore');
 const fieldKey = value => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
 const getLineupForm = (candidate, job) => {
-  const fields = (job.candidateFields || []).map(field => ({
+  const fields = (job.candidateFields || []).filter(field => !assessmentField(field.name)).map(field => ({
     name: field.name, type: field.type, required: Boolean(field.required), options: field.options || [],
   }));
   const defaults = { candidateName: candidate.name || "", Email: candidate.email || "", Phone: candidate.phoneNumber || "" };
@@ -21,6 +22,8 @@ const getLineupForm = (candidate, job) => {
     if (existing) existing.required = true;
     else fields.unshift({ name, type, required: true, options: [] });
   }
+  fields.unshift({ name: "ATS Score", type: "number", required: true, options: [] });
+  values["ATS Score"] = "";
   return { fields, values };
 };
 
@@ -29,6 +32,12 @@ const validateLineupFields = (fields, values) => {
   const dynamicFields = {};
   fields.forEach(field => {
     const raw = values[field.name];
+    if (field.name === "ATS Score") {
+      const rating = score(raw);
+      if (rating === null) errors.push("Enter a recruiter ATS score from 0 to 100.");
+      else dynamicFields[field.name] = rating;
+      return;
+    }
     const value = Array.isArray(raw) ? raw.map(item => String(item).trim()).filter(Boolean) : String(raw ?? "").trim();
     const empty = value.length === 0;
     if (field.required && empty) errors.push(`${field.name} is required`);

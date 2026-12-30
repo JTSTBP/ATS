@@ -1162,6 +1162,24 @@ router.get("/job/:jobId", async (req, res) => {
 });
 
 // 🟡 Update candidate details
+router.patch("/:id/recruiter-score", ...guard, recovery.handle(async (req, res) => {
+  const {score, hasScore} = require('../utils/recruiterScore');
+  const rating = score(req.body?.atsScore);
+  if (req.user.designation !== "Recruiter") return res.status(403).json({message:"Only the original recruiter can add a score."});
+  if (rating === null) return res.status(400).json({message:"Enter an ATS score from 0 to 100."});
+  const owner = {_id:req.params.id, createdBy:req.user._id};
+  const current = await Candidate.findOne(owner).select("dynamicFields").lean();
+  if (!current) return res.status(403).json({message:"Only the original recruiter can add a score."});
+  if (hasScore(current.dynamicFields)) return res.status(409).json({message:"A recruiter score is already saved. Refresh the list."});
+  // Compare the original fields atomically so a second submission cannot replace a score.
+  const saved = await Candidate.updateOne({...owner, dynamicFields:{$eq:current.dynamicFields ?? null}}, {
+    $set: current.dynamicFields == null ? {dynamicFields:{"ATS Score":rating}} : {"dynamicFields.ATS Score":rating},
+    $push:{pipelineEvents:{action:"Recruiter ATS score added · "+rating+"%",actor:req.user.name,timestamp:new Date()}}
+  });
+  if (!saved.modifiedCount) return res.status(409).json({message:"Candidate changed. Refresh before saving."});
+  res.json({success:true,atsScore:rating});
+}));
+
 router.put("/:id", ...guard, upload.single("resume"), async (req, res) => {
   try {
     const { id } = req.params;
@@ -1237,14 +1255,10 @@ router.put("/:id", ...guard, upload.single("resume"), async (req, res) => {
 
     // Check dynamic fields changes
     const oldFields = existingCandidate.dynamicFields || {};
-    // Ordinary profile edits must not replace an assessment from a status update.
-    for (const key of Object.keys(parsedFields)) {
-      if (/^(shortlist|mentor)atsscore$/.test(key.toLowerCase().replace(/[^a-z0-9]/g, ""))) delete parsedFields[key];
-    }
-    for (const key of Object.keys(oldFields)) {
-      if (/^(shortlist|mentor)atsscore$/.test(key.toLowerCase().replace(/[^a-z0-9]/g, "")) ||
-          (key === "ATS Score" && !String(parsedFields[key] ?? "").trim())) parsedFields[key] = oldFields[key];
-    }
+    // Scores are written by the assessment actions, never by a general profile edit.
+    const {assessmentField} = require('../utils/recruiterScore');
+    for (const key of Object.keys(parsedFields)) if (assessmentField(key)) delete parsedFields[key];
+    for (const key of Object.keys(oldFields)) if (assessmentField(key)) parsedFields[key] = oldFields[key];
     for (const [key, newValue] of Object.entries(parsedFields)) {
       const oldValue = oldFields[key];
       if (oldValue !== newValue) {
@@ -1303,11 +1317,12 @@ router.put("/:id", ...guard, upload.single("resume"), async (req, res) => {
       resumeUrl: req.file ? (req.file.location || req.file.path) : existingCandidate.resumeUrl,
     };
 
-    const updatedCandidate = await Candidate.findByIdAndUpdate(
-      id,
+    const updatedCandidate = await Candidate.findOneAndUpdate(
+      { _id:id, dynamicFields:{$eq:existingCandidate.dynamicFields ?? null} },
       updateData,
       { new: true }
     ).populate('jobId', 'title');
+    if (!updatedCandidate) return res.status(409).json({message:"Candidate changed. Refresh before editing."});
 
     // Activity Log
     logActivity(

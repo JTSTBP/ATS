@@ -44,7 +44,7 @@ export function candidatePresentation(candidate: CandidatePresentationInput, now
     const value = Number(text);
     return text && Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
   };
-  const recruiterScore = recordedScore(read('ATS Score', 'Recruiter ATS Score'));
+  const recruiterScore = recordedScore(read('ATS Score')) ?? recordedScore(read('Recruiter ATS Score'));
   const mentorScore = recordedScore(read('Shortlist ATS Score', 'Mentor ATS Score'));
   const reviewed = ['Shortlisted','Profile Shared','Profile sharing','Interviewed','Selected','Joined','Dropped','Rejected','Internal Rejected','Client Rejected'].includes(candidate.status || '') ||
     candidate.lineupApproval?.status === 'Rejected';
@@ -69,7 +69,7 @@ export function candidatePresentation(candidate: CandidatePresentationInput, now
     ctc: current && expected ? `${money(current)} – ${money(expected)}` : money(current || expected) || '—',
     experience: /^\d+(\.\d+)?$/.test(experience) ? `${experience} Yrs` : experience || '—',
     notice: /^\d+$/.test(notice) ? `${notice} Days` : notice || '—',
-    scoreBadge, scoreHint,
+    scoreBadge, scoreHint, recruiterScore, mentorVisible: useMentor,
     aiMatch: Number.isFinite(score) && score >= 0 && score <= 100 ? score : null,
     stage: `Stage ${Math.max(0, stageIndex) + 1}: ${stage}`, lastAction,
     requirementId: candidate.jobId?.requirementId || candidate.jobId?.jobCode || candidate.jobId?._id || '—',

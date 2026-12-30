@@ -1,5 +1,33 @@
 import {CandidateExtras} from "../Common/CandidateTools";
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import axios from 'axios';
+
+function AddRecruiterScore({id,name,refresh}:{id:string;name:string;refresh:()=>void}) {
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  if (!editing) return <button type="button" className="candidate-match-badge" onClick={()=>setEditing(true)}>+ Add ATS score</button>;
+  return <form className="flex flex-wrap items-center gap-2 text-xs" onSubmit={async event=>{
+    event.preventDefault();
+    if(busy)return;
+    const atsScore=new FormData(event.currentTarget).get('atsScore');
+    setBusy(true);setError('');
+    try{
+      await axios.patch(import.meta.env.VITE_BACKEND_URL+'/api/CandidatesJob/'+id+'/recruiter-score',{atsScore});
+      setEditing(false);
+      refresh();
+    }catch(e){
+      setError(axios.isAxiosError(e)&&e.response?.data?.message||'Unable to save score. Try again.');
+    }finally{setBusy(false)}
+  }}>
+    <label>Recruiter ATS score <input autoFocus aria-label={'ATS score for '+name} className="w-20 rounded border p-1" name="atsScore" type="number" required min={0} max={100} step="any" placeholder="0–100"/></label>
+    <button disabled={busy} type="submit" className="rounded bg-blue-700 px-2 py-1 text-white">{busy?'Saving…':'Save score'}</button>
+    <button type="button" disabled={busy} onClick={()=>{setEditing(false);setError('')}}>Cancel</button>
+    <small className="basis-full">You can fill this score once.</small>
+    {error&&<span role="alert" className="basis-full text-red-700">{error}</span>}
+  </form>
+}
+
 import { BadgeCheck, CalendarDays, Clock3, Eye, Mail, MapPin, Phone } from 'lucide-react';
 import { candidatePresentation } from '../../utils/candidatePresentation';
 import { formatDate } from '../../utils/dateUtils';
@@ -16,7 +44,8 @@ type JobSummary = { _id?: string; title?: string; status?: string; clientId?: { 
 type StaffSummary = { name?: string; reporter?: { name?: string } };
 
 // Presentation only: each panel supplies its own existing, permission-aware controls.
-export default function CandidateProfileCard({ candidate, resume, status, actions, details, onOpen }: {
+export default function CandidateProfileCard({ candidate, resume, status, actions, details, onOpen, onScoreSaved }: {
+  onScoreSaved?: () => void;
   candidate: ProfileCandidate;
   resume: ReactNode;
   status: ReactNode;
@@ -36,7 +65,8 @@ export default function CandidateProfileCard({ candidate, resume, status, action
         <span className="candidate-stage-badge">{profile.stage}</span>
       </div>
       <div className="candidate-card-top-right">
-        <span className="candidate-match-badge" title={profile.scoreHint}><BadgeCheck aria-hidden="true" />{profile.scoreBadge}</span>
+        {(!onScoreSaved || profile.recruiterScore !== null || profile.mentorVisible) && <span className="candidate-match-badge" title={profile.scoreHint}><BadgeCheck aria-hidden="true" />{profile.scoreBadge}</span>}
+        {onScoreSaved && candidate._id && profile.recruiterScore === null && <AddRecruiterScore id={candidate._id} name={profile.name} refresh={onScoreSaved}/>}
         <span className="candidate-requirement-id">Req ID: #{profile.requirementId}</span>
       </div>
     </div>
