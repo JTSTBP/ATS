@@ -258,7 +258,7 @@ export default function Navbar({ toggleSidebar }: NavbarProps) {
           {user?.designation === 'Recruiter' && <img src={logo} alt="" className="hidden sm:block h-8 w-auto max-w-16 object-contain" />}
           <h1 className="text-lg md:text-xl lg:text-2xl font-bold text-slate-800 truncate">
             {user?.designation === 'Recruiter' ? 'Jobs Territory ATS' :
-              user?.designation === 'Manager' ? 'Manager Portal' : user?.designation === 'Admin' ? 'Admin Portal' : user?.designation === "Mentor" ? "Mentor Portal" : 'Finance Portal'}
+              user?.designation === 'Manager' ? 'Manager Portal' : user?.designation === 'Admin' ? 'Admin Portal' : user?.designation === "Mentor" ? (user.teamRole === "Coordinator" ? "Coordinator Portal" : "Mentor Portal") : 'Finance Portal'}
           </h1>
         </div>
 
@@ -266,7 +266,7 @@ export default function Navbar({ toggleSidebar }: NavbarProps) {
           <SupervisorInbox key={user?._id} />
           <div className="hidden sm:block text-right">
             <p className="text-sm font-semibold text-slate-700">{user?.name || 'User'}</p>
-            <p className="text-xs text-slate-500">{user?.designation || 'Staff'}</p>
+            <p className="text-xs text-slate-500">{user?.teamRole || user?.designation || 'Staff'}</p>
           </div>
 
           <button
@@ -426,7 +426,7 @@ export default function Navbar({ toggleSidebar }: NavbarProps) {
                 <div className="p-4 border-b border-slate-200 bg-slate-50">
                   <p className="font-semibold text-slate-800">{user?.name}</p>
                   <p className="text-sm text-slate-600">{user?.email}</p>
-                  <p className="text-xs text-slate-500 mt-1">{user?.designation}</p>
+                  <p className="text-xs text-slate-500 mt-1">{user?.teamRole || user?.designation}</p>
                 </div>
 
                   <button

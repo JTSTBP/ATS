@@ -15,6 +15,7 @@ interface User {
   name: string;
   email: string;
   designation: string;
+  teamRole?: string;
   isAdmin: boolean;
   createdAt: string;
   phone?: string;

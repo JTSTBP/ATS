@@ -14,6 +14,7 @@ function load({ found = true } = {}) {
     findOne(query) { calls.push({ recruiter: query }); return chain(found ? { _id: recruiterId, name: 'Sample recruiter' } : null); },
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../routes/Userroutes.js'), 'utf8'), { module: { exports: {} }, console, require(name) {
+    if (name === '../services/recruitmentTeams') return { mount() {}, saveAccount: user => user.save() };
     if (name === 'express') return { Router: () => router };
     if (name === '../models/Users') return User;
     if (name === '../middleware/authMiddleware') return { protect };

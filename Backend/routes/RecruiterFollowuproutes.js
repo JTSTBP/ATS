@@ -65,12 +65,13 @@ const requireRecruiter = async (req, res, next) => {
       const reportees = await User.find({
         $or: [{ reporter: req.user._id }, { secondary_managers: req.user._id }],
       }).select("_id").lean();
-      const teamIds = [req.user._id, ...reportees.map((member) => member._id)];
+      const leads = req.user.teamId ? await User.distinct("_id",{teamId:req.user.teamId,designation:"Mentor"}) : [req.user._id];
+      const teamIds = [...leads, ...reportees.map((member) => member._id)];
       req.followUpTeamIds = teamIds;
       req.followUpRequirementIds = await Job.find({
         $or: [
-          { CreatedBy: req.user._id },
-          { assignedMentors: req.user._id },
+          { CreatedBy: { $in: leads } },
+          { assignedMentors: { $in: leads } },
           { assignedRecruiters: { $in: teamIds } },
         ],
       }).distinct("_id");

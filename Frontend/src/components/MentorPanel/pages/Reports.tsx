@@ -80,7 +80,9 @@ export const MentorReports = () => {
         if (!user || !jobs || !candidates || !users) return;
 
         // --- 2. Filter Logic (Consistant with Dashboard) ---
-        const directReportees = users.filter((u: any) => (u?.reporter?._id || u?.reporter) === user._id);
+        const teamId = (users.find(u=>u._id===user._id) as any)?.teamId;
+        const leads = teamId ? users.filter((u:any)=>u.teamId===teamId && u.designation==="Mentor").map(u=>u._id) : [user._id];
+        const directReportees = users.filter((u: any) => (u?.reporter?._id || u?.reporter) === user._id || (u as any).secondary_managers?.some((m:any)=>(m?._id||m)===user._id));
         let allReporteeIds = directReportees.map((u: any) => u._id);
 
         // Get 2nd level reportees
@@ -100,8 +102,8 @@ export const MentorReports = () => {
                     ? [typeof job.assignedRecruiter === 'object' ? job.assignedRecruiter._id : job.assignedRecruiter]
                     : [];
 
-            const isCreatorOrReportee = creatorId === user._id || allReporteeIds.includes(creatorId);
-            const isAssignedMentor = assignedMentors.includes(user._id);
+            const isCreatorOrReportee = leads.includes(creatorId) || allReporteeIds.includes(creatorId);
+            const isAssignedMentor = leads.some(id=>assignedMentors.includes(id));
             const isAssignedRecruiter = assignedRecruiters.some((id: string) => id === user._id || allReporteeIds.includes(id));
 
             return isCreatorOrReportee || isAssignedMentor || isAssignedRecruiter;
@@ -117,7 +119,7 @@ export const MentorReports = () => {
 
         const scopedCandidates = candidates.filter((c: any) => {
             const creatorId = c.createdBy?._id || c.createdBy;
-            return creatorId === user._id || allReporteeIds.includes(creatorId);
+            return leads.includes(creatorId) || allReporteeIds.includes(creatorId);
         });
 
         // Filter candidates by DATE RANGE + OPEN JOBS (for general stats)
@@ -205,7 +207,9 @@ export const MentorReports = () => {
             return { reportRows: [], totals: { lineupsSubmitted: 0, target: 0, closureCount: 0 } };
         }
 
-        const directReportees = users.filter((u: any) => (u?.reporter?._id || u?.reporter) === user._id);
+        const teamId = (users.find(u=>u._id===user._id) as any)?.teamId;
+        const leads = teamId ? users.filter((u:any)=>u.teamId===teamId && u.designation==="Mentor").map(u=>u._id) : [user._id];
+        const directReportees = users.filter((u: any) => (u?.reporter?._id || u?.reporter) === user._id || (u as any).secondary_managers?.some((m:any)=>(m?._id||m)===user._id));
         let allReporteeIds = directReportees.map((u: any) => u._id);
 
         directReportees.forEach((reportee: any) => {
@@ -215,7 +219,7 @@ export const MentorReports = () => {
 
         const scopedCandidates = candidates.filter((c: any) => {
             const creatorId = c.createdBy?._id || c.createdBy;
-            return creatorId === user._id || allReporteeIds.includes(creatorId);
+            return leads.includes(creatorId) || allReporteeIds.includes(creatorId);
         });
 
         const scopedJobs = jobs.filter((job: any) => {
@@ -229,8 +233,8 @@ export const MentorReports = () => {
                     ? [typeof job.assignedRecruiter === 'object' ? job.assignedRecruiter._id : job.assignedRecruiter]
                     : [];
 
-            const isCreatorOrReportee = creatorId === user._id || allReporteeIds.includes(creatorId);
-            const isAssignedMentor = assignedMentors.includes(user._id);
+            const isCreatorOrReportee = leads.includes(creatorId) || allReporteeIds.includes(creatorId);
+            const isAssignedMentor = leads.some(id=>assignedMentors.includes(id));
             const isAssignedRecruiter = assignedRecruiters.some((id: string) => id === user._id || allReporteeIds.includes(id));
 
             return isCreatorOrReportee || isAssignedMentor || isAssignedRecruiter;

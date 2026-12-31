@@ -15,7 +15,7 @@ const syncReportingMentors = async (managerId, ids) => {
   const manager = cast(managerId);
   const selected = ids.map(cast);
   // Keep other managers and primary reporters; remove only this manager when deselected.
-  await User.updateMany({ designation: 'Mentor', $or: [{ reporter: manager }, { secondary_managers: manager }, { _id: { $in: selected } }] }, [{ $set: {
+  await User.updateMany({ designation: 'Mentor', teamId: null, $or: [{ reporter: manager }, { secondary_managers: manager }, { _id: { $in: selected } }] }, [{ $set: {
     reporter: { $cond: [{ $and: [{ $eq: ['$reporter', manager] }, { $not: [{ $in: ['$_id', selected] }] }] }, null, '$reporter'] },
     secondary_managers: { $cond: [
       { $and: [{ $in: ['$_id', selected] }, { $ne: [{ $ifNull: ['$reporter', null] }, manager] }] },

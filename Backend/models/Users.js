@@ -20,6 +20,8 @@ const UserSchema = new mongoose.Schema({
     enum: ["Mentor", "Recruiter", "Manager", "Admin", "Finance"],
     required: [true, "Designation is required"],
   },
+  teamId: { type: mongoose.Schema.Types.ObjectId, ref: "RecruitmentTeam", index: true },
+  teamRole: { type: String, enum: ["Coordinator","Mentor","Recruiter"] },
   reporter: {
     type: mongoose.Schema.Types.ObjectId,
     ref: "User",

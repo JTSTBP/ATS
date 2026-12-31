@@ -427,7 +427,9 @@ export const JobForm = ({ job, onClose }: JobFormProps) => {
 
   useEffect(() => {
     if (!job) return;
-    const ownAssignment = user?.designation === "Mentor" ? job.mentorAssignments?.[user._id] : undefined;
+    const teamId = (users.find(u=>u._id===user?._id) as any)?.teamId;
+    const assignmentId = teamId && users.find((u:any)=>u.teamId===teamId && u.teamRole==="Mentor")?._id;
+    const ownAssignment = user?.designation === "Mentor" ? job.mentorAssignments?.[assignmentId || user._id] : undefined;
     const allowed = new Set(getAllowedRecruiters(user, users).map(recruiter => recruiter._id));
     const selected = (ownAssignment?.assignedRecruiters || job.assignedRecruiters || []).filter(reference => {
       const id = getUserReferenceId(reference);

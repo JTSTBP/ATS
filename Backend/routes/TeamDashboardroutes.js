@@ -37,7 +37,8 @@ router.get('/', async (req, res) => {
   const now = new Date(), date = req.query.date || istDay(now);
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date || date > istDay(now)) return res.status(400).json({ message: 'Choose a valid day, not a future date' });
   const start = new Date(`${date}T00:00:00+05:30`), end = new Date(Math.min(now.getTime(), new Date(`${date}T23:59:59.999+05:30`).getTime()));
-  const ids = req.teamRecruiters.map(u => u._id), allIds = [req.user._id, ...req.teamStaff.map(u => u._id)];
+  const leads = req.user.teamId && req.user.designation === 'Mentor' ? await User.distinct('_id',{teamId:req.user.teamId,designation:'Mentor'}) : [req.user._id];
+  const ids = req.teamRecruiters.map(u => u._id), allIds = [...leads, ...req.teamStaff.map(u => u._id)];
   const recent = new Date(start.getTime() - 30 * 86400000);
   const [candidates, sources, logs, activity, lastWrites, attendances, states, jobs, overviewCounts, totalSourced] = await Promise.all([
    Candidate.find({ createdBy: { $in: ids }, $or: [{ createdAt: { $gte: start, $lte: end } }, { joiningDate: { $gte: recent, $lte: end } }, { status: { $in: ['Selected', 'Interviewed', 'Shortlisted'] } }] }).select('createdBy jobId status createdAt joiningDate lineupApproval').lean(),

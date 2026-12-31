@@ -6,6 +6,8 @@ const { protect } = require("../middleware/authMiddleware");
 const { validateReportingMentors, syncReportingMentors } = require('../services/reportingMentors');
 
 const router = express.Router();
+const teams = require("../services/recruitmentTeams");
+teams.mount(router, protect);
 
 router.get('/:id/team-profile', protect, async (req, res) => {
   if (!req.user || req.user.isDisabled || !['Mentor', 'Manager'].includes(req.user.designation)) return res.status(403).json({ message: 'Team profile access required' });
@@ -40,7 +42,7 @@ router.post("/", protect, async (req, res) => {
       return res.status(400).json({ message: "User already exists" });
     }
 
-    const newUser = await User.create({
+    const newUser = new User({
       name,
       email,
       designation,
@@ -58,6 +60,7 @@ router.post("/", protect, async (req, res) => {
       appPassword,
     });
 
+    await teams.saveAccount(newUser, req.body);
     if (req.body.reportingMentors !== undefined) await syncReportingMentors(newUser._id, req.body.reportingMentors);
     res.status(201).json(newUser);
   } catch (error) {
@@ -205,7 +208,8 @@ router.put("/:id", protect, require("../services/businessAccess").guardAccount, 
       user.password = password;
     }
 
-    await user.save();
+    if (designation && user.isModified("designation") && await teams.Team.exists({manager:user._id})) return res.status(409).json({message:"Replace this team manager first."});
+    await teams.saveAccount(user, req.body);
     if (req.body.reportingMentors !== undefined) await syncReportingMentors(user._id, req.body.reportingMentors);
     res.json(user);
   } catch (err) {
@@ -225,6 +229,7 @@ router.delete("/:id", protect, require("../services/businessAccess").guardAccoun
       return res.status(404).json({ msg: "User not found" });
     }
 
+    if(user.teamId || await teams.Team.exists({manager:userId})) return res.status(409).json({message:"Remove this user from their team first."});
     await User.findByIdAndDelete(userId);
     res.status(200).json({ msg: "User deleted successfully" });
   } catch (err) {

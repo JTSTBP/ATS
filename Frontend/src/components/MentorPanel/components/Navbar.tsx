@@ -36,7 +36,7 @@ export default function Navbar({ toggleSidebar }: NavbarProps) {
               : user?.designation === "Manager"
                 ? "Manager Portal"
                 : user?.designation === "Mentor"
-                  ? "Mentor Portal"
+                  ? (user.teamRole === "Coordinator" ? "Coordinator Portal" : "Mentor Portal")
                   : "Finance Portal"}
           </h1>
         </div>
@@ -47,7 +47,7 @@ export default function Navbar({ toggleSidebar }: NavbarProps) {
               {user?.name || "User"}
             </p>
             <p className="text-xs text-slate-500">
-              {user?.designation || "Staff"}
+              {user?.teamRole || user?.designation || "Staff"}
             </p>
           </div>
 
@@ -70,7 +70,7 @@ export default function Navbar({ toggleSidebar }: NavbarProps) {
                   <p className="font-semibold text-slate-800">{user?.name}</p>
                   <p className="text-sm text-slate-600">{user?.email}</p>
                   <p className="text-xs text-slate-500 mt-1">
-                    {user?.designation}
+                    {user?.teamRole || user?.designation}
                   </p>
                 </div>
 

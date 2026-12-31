@@ -73,15 +73,18 @@ const Candidate = require("../models/CandidatesByJob");
 const { candidateTabStatus } = require("../utils/candidateTabStatus");
 
 // 📋 Get all jobs with Pagination & Filtering
-router.get("/", async (req, res) => {
+router.get("/", protect, async (req, res) => {
   try {
-    const { page, limit, search, status, userId, role } = req.query;
+    const { page, limit, search, status } = req.query;
+    const userId = String(req.user._id);
+    const role = req.user.designation;
+    if (role === "Mentor") await require("../services/teamScope")(req);
 
     console.log("🔍 Jobs Request:", { page, limit, search, status, userId, role });
 
     // If no pagination params, use existing logic (backward compatibility)
     if (!page || !limit) {
-      const jobs = await Job.find()
+      const jobs = await Job.find(req.jobs || {})
         .populate("assignedRecruiters", "name email")
         .populate("assignedMentors", "name email")
         .populate("leadRecruiter", "name email")
@@ -158,26 +161,7 @@ router.get("/", async (req, res) => {
         // Admin sees all - no extra filter
       }
       else if (userRole === "mentor") {
-        // Mentor sees their own jobs OR jobs they are assigned to
-        // OR jobs assigned to any of their reportees (recruiters)
-        if (userId) {
-          const reportees = await User.find({
-            $or: [
-              { reporter: userId },
-              { secondary_managers: userId }
-            ]
-          }).select("_id");
-          const reporteeIds = reportees.map(u => u._id);
-          const allowedIds = [userId, ...reporteeIds];
-
-          andConditions.push({
-            $or: [
-              { CreatedBy: userId },
-              { assignedMentors: userId },
-              { assignedRecruiters: { $in: allowedIds } }
-            ]
-          });
-        }
+        andConditions.push(req.jobs);
       }
       else if (userRole === "manager") {
         // Manager strictly sees jobs CREATED BY or ASSIGNED TO Manager + Mentors (direct reportees)
@@ -590,7 +574,9 @@ router.put("/:id", protect, jobDescriptionUpload.single("jdFile"), async (req, r
 
     if (!req.user || req.user.isDisabled) return res.status(403).json({ success: false, message: "Not allowed" });
     const isMentorAssignment = req.user.designation === "Mentor" && (updateData.assignedRecruiters !== undefined || updateData.leadRecruiter !== undefined);
-    if (req.user.designation === "Mentor" && !(oldJob.assignedMentors || []).some(id => String(id) === String(req.user._id)) && String(oldJob.CreatedBy) !== String(req.user._id)) {
+    const leads = req.user.designation === "Mentor" && req.user.teamId
+      ? (await User.distinct("_id",{teamId:req.user.teamId,designation:"Mentor"})).map(String) : [String(req.user._id)];
+    if (req.user.designation === "Mentor" && ![...(oldJob.assignedMentors || []),oldJob.CreatedBy].some(id => leads.includes(String(id)))) {
       return res.status(403).json({ success: false, message: "You are not assigned to this requirement" });
     }
     if(Array.isArray(updateData.screeningQuestions) && oldJob.screeningQuestions?.length && JSON.stringify(oldJob.screeningQuestions)!==JSON.stringify(updateData.screeningQuestions)){
@@ -625,7 +611,10 @@ router.put("/:id", protect, jobDescriptionUpload.single("jdFile"), async (req, r
       for (let attempt = 0; attempt < 5 && !savedJob; attempt++) {
         const current = await Job.findById(req.params.id).lean();
         if (!current) return res.status(404).json({ success: false, message: "Job not found" });
-        const assignments = mergeMentorAssignments(current, updateData, req.user._id, mentorTeam.map(member => member._id));
+        const assignmentOwner = req.user.teamRole === "Coordinator"
+          ? await User.findOne({teamId:req.user.teamId,teamRole:"Mentor"}).select("_id").lean()
+          : req.user;
+        const assignments = mergeMentorAssignments(current, updateData, assignmentOwner._id, mentorTeam.map(member => member._id));
         savedJob = await Job.findOneAndUpdate({ _id: current._id, __v: current.__v ?? { $exists: false } }, { $set: { ...updateData, ...assignments }, $inc: { __v: 1 } }, { new: true, runValidators: true });
       }
       if (!savedJob) return res.status(409).json({ success: false, message: "Assignments changed while saving. Please try again." });

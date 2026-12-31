@@ -278,7 +278,14 @@ async function sendUpdateNotificationToReporter(updatingUserId, candidateName, j
 }
 
 // 🔵 Get all candidates (with Pagination & Filtering)
-router.get("/", async (req, res) => {
+const teamRead = [require("../middleware/authMiddleware").protect, recovery.handle(async (req,res,next)=>{
+  if(req.user.designation==="Mentor"){
+    await require("../services/teamScope")(req);
+    if(req.params.userId && !req.scope.createdBy.$in.some(id=>String(id)===req.params.userId)) return res.sendStatus(403);
+  }
+  next();
+})];
+router.get("/", ...teamRead, async (req, res) => {
   try {
     const { page, limit, search, status, client, jobTitle, stage, startDate, endDate, reporterId, recruiterId, jobStatus, joinStartDate, joinEndDate, selectStartDate, selectEndDate } = req.query;
 
@@ -293,6 +300,7 @@ router.get("/", async (req, res) => {
     // Base Match Stage (for direct fields)
     const matchStage = req.query.activeList==="1"?{pipelineArchivedAt:null}:{};
 
+    Object.assign(matchStage,req.scope);
     // Apply status inside pagination facets so sibling status totals remain visible.
     const statusMatch = buildCandidateTabMatch(status);
 
@@ -448,7 +456,7 @@ router.get("/", async (req, res) => {
     // OR we can use the pipeline with no limit. 
     // Given the complexity of the previous populations (nested deep), let's FALLBACK to the original Mongoose Find for non-paginated requests to modify as little risk as possible.
 
-    const candidates = await Candidate.find()
+    const candidates = await Candidate.find(req.scope || {})
       .populate({
         path: "createdBy",
         select: "name email reporter designation",
@@ -706,10 +714,7 @@ router.get("/:id/resume-link", require("../middleware/authMiddleware").protect, 
   }
 });
 
-router.get("/role-based-candidates", (req, res, next) => {
-  if (req.query.requirementId !== undefined) return require("../middleware/authMiddleware").protect(req, res, next);
-  return next();
-}, async (req, res) => {
+router.get("/role-based-candidates", require("../middleware/authMiddleware").protect, async (req, res) => {
   try {
     const { requirementId, page, limit, search, status, client, jobTitle, stage, startDate, endDate, joinStartDate, joinEndDate, selectStartDate, selectEndDate, reporterId, recruiterId, jobStatus } = req.query;
     if (requirementId !== undefined && (req.user?.designation !== "Recruiter" || !mongoose.isValidObjectId(requirementId))) {
@@ -736,7 +741,7 @@ router.get("/role-based-candidates", (req, res, next) => {
     } else if (lowerDesignation === "recruiter") {
       allowedUserIds = [userId];
     } else if (lowerDesignation === "mentor" || lowerDesignation === "manager") {
-      const allUsers = await User.find({}).select("_id reporter secondary_managers designation");
+      const allUsers = await User.find({}).select("_id reporter secondary_managers designation teamId");
       const userIdStr = userId.toString();
 
       // Get direct reportees (designation-agnostic)
@@ -754,7 +759,8 @@ router.get("/role-based-candidates", (req, res, next) => {
         allowedUserIds = [...new Set([userIdStr, ...directReporteeIds, ...indirectReporteeIds])];
       } else {
         // Mentor: Self + Direct reportees (Recruiters)
-        allowedUserIds = [userIdStr, ...directReporteeIds];
+        const teamId = allUsers.find(u => String(u._id) === userIdStr && u.designation === "Mentor")?.teamId;
+        allowedUserIds = teamId ? allUsers.filter(u => String(u.teamId) === String(teamId)).map(u => String(u._id)) : [userIdStr, ...directReporteeIds];
       }
     }
 
@@ -970,7 +976,7 @@ router.get("/role-based-candidates", (req, res, next) => {
 
 
 // GET /api/CandidatesJob/user/:userId
-router.get("/user/:userId", async (req, res) => {
+router.get("/user/:userId", ...teamRead, async (req, res) => {
   try {
     const { userId } = req.params;
     const { page, limit, search, status, startDate, endDate, joinStartDate, joinEndDate, selectStartDate, selectEndDate } = req.query;
@@ -1129,9 +1135,9 @@ router.get("/user/:userId", async (req, res) => {
 });
 
 // 🟣 Get candidates by jobId
-router.get("/job/:jobId", async (req, res) => {
+router.get("/job/:jobId", ...teamRead, async (req, res) => {
   try {
-    const candidates = await Candidate.find({ jobId: req.params.jobId })
+    const candidates = await Candidate.find({ jobId: req.params.jobId, ...req.scope })
       .populate("createdBy", "name email")
       .populate({
         path: "jobId",
@@ -1718,9 +1724,10 @@ router.updateCandidateStatus = updateCandidateStatus;
 
 
 // 💬 Add standalone comment
-router.post("/:id/comments", async (req, res) => {
+router.post("/:id/comments", ...guard, async (req, res) => {
   try {
-    const { text, authorId } = req.body;
+    const { text } = req.body;
+    const authorId = req.user._id;
 
     if (!text) {
       return res.status(400).json({ success: false, message: "Comment text is required" });

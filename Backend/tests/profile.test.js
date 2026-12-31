@@ -79,6 +79,7 @@ test('user management authenticates updates and restricts both DOJ fields to adm
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../routes/Userroutes.js'), 'utf8'), {
     module: { exports: {} }, console,
     require(name) {
+      if (name === '../services/recruitmentTeams') return { mount() {}, saveAccount: user => user.save() };
       if (name === 'express') return { Router: () => router };
       if (name === '../middleware/authMiddleware') return { protect };
       if (name === '../models/Users') return { findById: async () => user, findOne: async () => null };

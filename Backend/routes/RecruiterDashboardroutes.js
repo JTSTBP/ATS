@@ -36,6 +36,7 @@ router.get('/', async (req, res) => {
 
 async function approvalScope(user) {
   if (user.designation !== 'Mentor') return null;
+  if (user.teamId) return { $and: [{ createdBy: { $in: await User.distinct('_id', { teamId: user.teamId, designation: 'Recruiter' }) } }] };
   const [staff, jobs] = await Promise.all([
     User.find({ $or: [{ reporter: user._id }, { secondary_managers: user._id }] }).distinct('_id'),
     Job.find({ assignedMentors: user._id }).distinct('_id'),

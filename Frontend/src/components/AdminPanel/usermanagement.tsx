@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import {RecruitmentTeams,teamsUrl,type Team} from "./RecruitmentTeams";
 import axios from "axios";
 import { Plus, X, Search, Edit, Trash, Check, Shield, Briefcase, User as UserIcon, Users, Phone, Mail, Calendar, Eye, EyeOff, Banknote, ChevronDown, ChevronUp, Loader2, UserX } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -108,7 +109,11 @@ const SearchableSelect = ({
 };
 
 export default function UserManagement() {
-  const { users, loading, addUser, updateUser, deleteUser, paginatedUsers, pagination, fetchPaginatedUsers, toggleUserStatus } = useUserContext();
+  const [teams,setTeams]=useState<Team[]>([]);
+  const [teamError,setTeamError]=useState("");
+  const loadTeams=async()=>{try{setTeams((await axios.get(teamsUrl)).data);setTeamError("")}catch{setTeamError("Unable to load teams.")}};
+  useEffect(()=>{void loadTeams()},[]);
+  const { fetchUsers, users, loading, addUser, updateUser, deleteUser, paginatedUsers, pagination, fetchPaginatedUsers, toggleUserStatus } = useUserContext();
   const navigate = useNavigate();
   const { user: currentUser } = useAuth();
   const [searchTerm, setSearchTerm] = useState("");
@@ -160,7 +165,7 @@ export default function UserManagement() {
   const [formData, setFormData] = useState({
     name: "",
     email: "",
-    designation: "",
+    designation: "", teamId:"",
     password: "",
     appPassword: "",
     reporter: "",
@@ -222,7 +227,7 @@ export default function UserManagement() {
     setFormData({
       name: "",
       email: "",
-      designation: "",
+      designation: "", teamId:"",
       password: "",
       appPassword: "",
       reporter: "",
@@ -266,6 +271,7 @@ export default function UserManagement() {
       if (editUserId) {
         const success = await updateUser(editUserId, { ...formData, reportingMentors: formData.designation === "Manager" ? formData.reportingMentors : undefined });
         if (success) {
+          void loadTeams();
           setShowModal(false);
           setEditUserId(null);
           resetForm();
@@ -274,6 +280,7 @@ export default function UserManagement() {
       } else {
         const success = await addUser({ ...formData, reportingMentors: formData.designation === "Manager" ? formData.reportingMentors : undefined });
         if (success) {
+          void loadTeams();
           setShowModal(false);
           resetForm();
           fetchPaginatedUsers(currentPage, limit, searchTerm, effectiveRole, adminFilter || "", reporterFilter);
@@ -290,7 +297,7 @@ export default function UserManagement() {
     setFormData({
       name: user.name,
       email: user.email,
-      designation: user.designation,
+      designation: user.designation, teamId:user.teamId||"",
       reportingMentors: users.filter(mentor => mentor.designation === 'Mentor' && (
         (typeof mentor.reporter === 'object' ? mentor.reporter?._id : mentor.reporter) === user._id ||
         mentor.secondary_managers?.some(manager => (typeof manager === 'object' ? manager._id : manager) === user._id)
@@ -376,6 +383,7 @@ export default function UserManagement() {
 
   return (
     <div className="bg-white rounded-xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden">
+      <RecruitmentTeams users={users} teams={teams} error={teamError} refresh={async()=>{await Promise.all([loadTeams(),fetchUsers(),fetchPaginatedUsers(currentPage,limit,searchTerm,effectiveRole,adminFilter||"",reporterFilter,disabledFilter?"true":"")])}}/>
       {/* View Switcher Tabs */}
       <div className="flex items-center gap-2 px-4 sm:px-6 bg-slate-50/70 border-b border-slate-200/80 pt-3">
         <button
@@ -576,7 +584,7 @@ export default function UserManagement() {
                         <div className="flex flex-col gap-1">
                           <span className={`inline-flex items-center px-2 sm:px-3 py-1 rounded-full text-xs font-semibold border w-fit ${getRoleStyle(user.designation)}`}>
                             {getRoleIcon(user.designation)}
-                            {user.designation}
+                            {(user as any).teamRole || user.designation}
                           </span>
                           {user.isAdmin && (
                             <span className="inline-flex items-center gap-1 text-xs text-violet-600 font-medium ml-1">
@@ -592,7 +600,7 @@ export default function UserManagement() {
                       {user.reporter ? (
                         <span className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-100">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                          <span>{user.reporter.name}</span>
+                          <span>{user.reporter.name}{teams.find(t=>t._id===(user as any).teamId && user.designation==="Recruiter") && " · "+users.find(u=>u._id===teams.find(t=>t._id===(user as any).teamId)?.coordinator)?.name}</span>
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-full text-xs font-medium bg-slate-50 text-slate-500 border border-slate-200">
@@ -833,7 +841,7 @@ export default function UserManagement() {
                   <div className="flex items-center gap-3">
                     <span className={`inline-flex items-center px-3 py-1.5 rounded-full text-sm font-semibold border ${getRoleStyle(selectedUser.designation)}`}>
                       {getRoleIcon(selectedUser.designation)}
-                      {selectedUser.designation}
+                      {(selectedUser as any).teamRole || selectedUser.designation}
                     </span>
                     {selectedUser.isAdmin && (
                       <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold bg-violet-100 text-violet-700 border border-violet-200">
@@ -853,7 +861,7 @@ export default function UserManagement() {
                       { label: 'Contact Number', value: selectedUser.phone || selectedUser.phoneNumber?.official || selectedUser.phoneNumber?.personal },
                       { label: 'Official Phone', value: selectedUser.phoneNumber?.official },
                       { label: 'Personal Phone', value: selectedUser.phoneNumber?.personal },
-                      { label: 'Designation', value: selectedUser.designation },
+                      { label: 'Designation', value: (selectedUser as any).teamRole || selectedUser.designation },
                       { label: 'Department', value: selectedUser.department },
                       { label: 'Date of Joining (DOJ)', value: (selectedUser.joinDate || selectedUser.dateOfJoining) ? formatDate(selectedUser.joinDate || selectedUser.dateOfJoining) : '' },
                       { label: 'Date of Birth', value: selectedUser.dateOfBirth ? formatDate(selectedUser.dateOfBirth) : '' },
@@ -1010,7 +1018,7 @@ export default function UserManagement() {
                         <label className="block text-xs font-bold text-slate-600 mb-1.5 uppercase tracking-wider">Role</label>
                         <div className="relative">
                           <select
-                            name="designation"
+                            name="designation" disabled={!!formData.teamId}
                             required
                             value={formData.designation}
                             onChange={handleChange}
@@ -1018,7 +1026,7 @@ export default function UserManagement() {
                           >
                             <option value="">Select...</option>
                             <option value="Admin">Admin</option>
-                            <option value="Mentor">Mentor</option>
+                            <option value="Mentor">Mentor / Coordinator</option>
                             <option value="Recruiter">Recruiter</option>
                             <option value="Manager">Manager</option>
                             <option value="Finance">Finance</option>
@@ -1029,7 +1037,11 @@ export default function UserManagement() {
                         </div>
                       </div>
 
-                      <div>
+                      {formData.designation==="Recruiter" && <label className="text-sm font-semibold">Recruitment team
+                        <select className="mt-1 w-full rounded-lg border p-2" value={formData.teamId} onChange={e=>{const team=teams.find(t=>t._id===e.target.value);setFormData({...formData,teamId:e.target.value,reporter:team?.mentor||"",secondary_managers:team?[team.coordinator]:[]})}}>
+                        <option value="">No team · manual reporting</option>{teams.map(t=><option key={t._id} value={t._id}>{t.name}</option>)}</select>
+                        </label>}
+                      {formData.teamId ? <div className="text-sm">{(["manager","mentor","coordinator"] as const).map(k=><p className="capitalize" key={k}>{k} · {users.find(u=>u._id===teams.find(t=>t._id===formData.teamId)?.[k])?.name}</p>)}<small>Edit reporting links in Recruitment teams.</small></div> : <div>
                         <label className="block text-xs font-bold text-slate-600 mb-1.5 uppercase tracking-wider">Reporter</label>
                         <div className="relative">
                           <select
@@ -1040,7 +1052,7 @@ export default function UserManagement() {
                           >
                             <option value="">None</option>
                             {users
-                              .filter((u: any) => ["Mentor", "Manager", "Admin"].includes(u.designation) && !u.isDisabled)
+                              .filter((u: any) => ["Mentor", "Manager", "Admin"].includes(u.designation) && !u.isDisabled && !u.teamId)
                               .map((u: any) => (
                                 <option key={u._id} value={u._id}>
                                   {u.name}
@@ -1051,7 +1063,7 @@ export default function UserManagement() {
                             <UserIcon size={14} />
                           </div>
                         </div>
-                      </div>
+                      </div>}
 
                       {formData.designation === "Manager" && (
                         <fieldset className="col-span-2">
@@ -1059,7 +1071,7 @@ export default function UserManagement() {
                           <p className="mt-1 text-xs text-slate-500">Select mentors who report to this manager. Other manager assignments are kept.</p>
                           <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto">
                             {users.filter(mentor => mentor.designation === 'Mentor').map(mentor => <label key={mentor._id} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm text-slate-700">
-                              <input type="checkbox" checked={formData.reportingMentors.includes(mentor._id)} onChange={event => {
+                              <input type="checkbox" disabled={!!(mentor as any).teamId} checked={formData.reportingMentors.includes(mentor._id)} onChange={event => {
                                 const checked = event.target.checked;
                                 setFormData(prev => ({ ...prev, reportingMentors: checked ? [...prev.reportingMentors, mentor._id] : prev.reportingMentors.filter(id => id !== mentor._id) }));
                               }} className="rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
@@ -1070,7 +1082,7 @@ export default function UserManagement() {
                         </fieldset>
                       )}
 
-                      {formData.designation === "Mentor" && (
+                      {!formData.teamId && formData.designation === "Mentor" && (
                         <div className="col-span-2">
                           <label className="block text-xs font-bold text-slate-600 mb-1.5 uppercase tracking-wider">Secondary Managers</label>
                           <div className="grid grid-cols-2 gap-2 mt-2">

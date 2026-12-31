@@ -59,7 +59,7 @@ export default function MentorLeaveApplications() {
     if (!leaves || !users || !user) return;
 
     // Step 1: Direct reportees
-    const directReportees = users.filter((u) => u?.reporter?._id === user._id);
+    const directReportees = users.filter((u) => u?.reporter?._id === user._id || (u as any).secondary_managers?.some((m:any)=>(m?._id||m)===user._id));
     let allReporteeIds = directReportees.map((u) => u._id);
 
     // Step 2: Manager → include recruiters (2nd-level)
