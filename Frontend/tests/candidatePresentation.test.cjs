@@ -6,6 +6,11 @@ const vm = require('node:vm');
 const moduleResult = { exports: {} };
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/utils/candidatePresentation.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: moduleResult.exports, module: moduleResult });
 const { candidatePresentation } = moduleResult.exports;
+test('profile source prefers saved attribution and supports legacy fields', () => {
+ assert.equal(candidatePresentation({contactSource:'Naukri',dynamicFields:{Source:'Other'}}).source,'Naukri');
+ assert.equal(candidatePresentation({dynamicFields:{profile_source:'Shine'}}).source,'Shine');
+ assert.equal(candidatePresentation({}).source,'');
+});
 test('candidate cards map dynamic field spellings without losing zero values', () => {
  const result = candidatePresentation({ dynamicFields: { CandidateName: 'Bittu Gupta', 'Current Location': 'Mumbai', current_ctc: 9, 'Expected CTC': '12 LPA', 'Notice Period': '30 Days', Experience: 0, Email: 'bittu@example.com' } });
  assert.equal(result.name, 'Bittu Gupta'); assert.equal(result.initials, 'BG'); assert.equal(result.location, 'Mumbai');

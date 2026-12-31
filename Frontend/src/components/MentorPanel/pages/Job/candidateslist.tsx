@@ -29,6 +29,7 @@ import { useParams, useLocation, useNavigate } from "react-router-dom";
 
 import { toast } from "react-toastify";
 import { formatDate } from "../../../../utils/dateUtils";
+import { candidatePresentation } from "../../../../utils/candidatePresentation";
 import { StatusUpdateModal } from "../../../Common/StatusUpdateModal";
 
 // interface Candidate {
@@ -1092,7 +1093,8 @@ const CandidatesList = () => {
                         { label: 'Recruiter',       value: (candidate.createdBy as any)?.name || 'System' },
                         { label: 'Recruiter ATS Score', value: candidate.dynamicFields?.['ATS Score'] ?? '—' },
                         { label: 'Mentor ATS Score', value: candidate.dynamicFields?.['Shortlist ATS Score'] ?? null },
-                      ].filter(({ value }) => value != null && value !== "").map((field, idx) => (
+                        { label: 'Profile Source', value: candidatePresentation(candidate).source },
+                      ].filter(({ label, value }) => label === 'Profile Source' || (value != null && value !== "")).map((field, idx) => (
                         <div key={idx} className="bg-gray-50 rounded-lg px-3 py-2 border border-gray-100">
                           <p className="text-[9px] font-bold text-gray-400 uppercase tracking-widest mb-0.5">{field.label}</p>
                           <p className="text-xs font-semibold text-gray-700 truncate">{field.value}</p>
