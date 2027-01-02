@@ -2,7 +2,7 @@ import ProfileSource from "./ProfileSource";
 import "../AdminPanel/candidate-design.css";
 import { useState, useEffect } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
-import { useJobContext } from "../../context/DataProvider";
+import { useJobList } from "../../context/DataProvider";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   ArrowLeft, Upload, FileText, CheckCircle, XCircle, 
@@ -35,7 +35,7 @@ export default function UploadSourceCandidatePage() {
   const { jobId } = useParams<{ jobId: string }>();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const { jobs, loading: contextJobsLoading } = useJobContext();
+  const { jobs, loading: contextJobsLoading } = useJobList();
 
   const [activeJobId, setActiveJobId] = useState<string>("");
 

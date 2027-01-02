@@ -7,10 +7,10 @@ const API_BASE_URL =
   import.meta.env.VITE_BACKEND_URL;
 const API_URL = `${API_BASE_URL}/api/jobs`;
 
-async function loadJobs(url: string) {
+async function loadJobs(url: string, signal?: AbortSignal) {
   const token = localStorage.getItem("token");
   if (!token) throw new Error("Sign in again to load requirements.");
-  const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  const response = await fetch(url, { signal, headers: { Authorization: `Bearer ${token}` } });
   if (response.status === 401) throw new Error("Sign in again to load requirements.");
   if (response.status === 403) throw new Error("Your account cannot access requirements. Contact Admin.");
   if (!response.ok) throw new Error("Unable to load requirements. Please retry.");
@@ -58,6 +58,7 @@ export type Job = {
 type JobContextType = {
   jobs: Job[];
   loading: boolean;
+  pageLoading: boolean;
   error: string | null;
   fetchJobs: () => Promise<void>;
   fetchJobById: (id: string) => Promise<Job | null>;
@@ -119,6 +120,8 @@ export const JobProvider: React.FC<{ children: React.ReactNode }> = ({
   });
 
   // 🔹 Fetch paginated jobs
+  const [pageLoading, setPageLoading] = useState(false);
+  const pageRequest = React.useRef<AbortController | null>(null);
   const jobsRequest = React.useRef(0);
   const fetchPaginatedJobs = useCallback(async (
     page: number,
@@ -126,7 +129,10 @@ export const JobProvider: React.FC<{ children: React.ReactNode }> = ({
     filters: any = {}
   ) => {
     const request = ++jobsRequest.current;
-    setLoading(true);
+    pageRequest.current?.abort();
+    const controller = new AbortController();
+    pageRequest.current = controller;
+    setPageLoading(true);
     try {
       const params = {
         page,
@@ -135,7 +141,7 @@ export const JobProvider: React.FC<{ children: React.ReactNode }> = ({
       };
 
       const queryParams = new URLSearchParams(params as any).toString();
-      const data = await loadJobs(`${API_URL}?${queryParams}`);
+      const data = await loadJobs(`${API_URL}?${queryParams}`, controller.signal);
 
       if (request !== jobsRequest.current) return;
       if (data.success) {
@@ -155,25 +161,27 @@ export const JobProvider: React.FC<{ children: React.ReactNode }> = ({
       setPagination(prev => ({...prev, stats: undefined}));
       toast.error(err.message || "Failed to load jobs");
     } finally {
-      if (request === jobsRequest.current) setLoading(false);
+      if (request === jobsRequest.current) setPageLoading(false);
     }
   }, []);
 
   // 🔹 Fetch all jobs
   const allJobsRequest = React.useRef(0);
+  const pendingList = React.useRef<ReturnType<typeof loadJobs> | null>(null);
   const fetchJobs = useCallback(async () => {
     const request = ++allJobsRequest.current;
     setLoading(true);
     setError(null);
     try {
-      const data = await loadJobs(API_URL);
+      pendingList.current ??= loadJobs(API_URL);
+      const data = await pendingList.current;
       if (request !== allJobsRequest.current) return;
       if (data.success) setJobs(data.jobs);
       else throw new Error(data.message || "Failed to fetch jobs");
     } catch (err: any) {
       if (request === allJobsRequest.current) setError(err.message);
     } finally {
-      if (request === allJobsRequest.current) setLoading(false);
+      if (request === allJobsRequest.current) { pendingList.current = null; setLoading(false); }
     }
   }, []);
 
@@ -351,10 +359,13 @@ export const JobProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // Job visibility depends on the signed-in account.
   useEffect(() => {
-    if (user?._id) void fetchJobs();
+
     return () => {
+      pageRequest.current?.abort();
+      setPageLoading(false);
       jobsRequest.current++;
       allJobsRequest.current++;
+      pendingList.current = null;
       setLoading(false);
       setJobs([]);
       setPaginatedJobs([]);
@@ -362,10 +373,11 @@ export const JobProvider: React.FC<{ children: React.ReactNode }> = ({
       setAssignedJobs([]);
       setPagination({ currentPage: 1, totalPages: 1, totalJobs: 0, stats: undefined });
     };
-  }, [fetchJobs, user?._id]);
+  }, [user?._id]);
 
   const contextValue = useMemo(() => ({
     jobs,
+    pageLoading,
     loading,
     error,
     fetchJobs,
@@ -384,6 +396,7 @@ export const JobProvider: React.FC<{ children: React.ReactNode }> = ({
     fetchPaginatedJobs,
   }), [
     jobs,
+    pageLoading,
     loading,
     error,
     fetchJobs,
@@ -416,3 +429,11 @@ export const useJobContext = () => {
     throw new Error("useJobContext must be used within a JobProvider");
   return context;
 };
+
+// Only screens that consume the full list should request it.
+export function useJobList() {
+  const context = useJobContext();
+  const { fetchJobs } = context;
+  useEffect(() => { void fetchJobs(); }, [fetchJobs]);
+  return context;
+}

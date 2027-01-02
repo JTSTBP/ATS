@@ -3,7 +3,7 @@ import { Filter, Search, X, Check, ToggleLeft, ToggleRight } from 'lucide-react'
 import { useState } from 'react';
 import { useAuth } from '../../context/AuthProvider';
 import { useCandidateContext } from '../../context/CandidatesProvider';
-import { useJobContext } from '../../context/DataProvider';
+import { useJobList } from '../../context/DataProvider';
 import { useClientsContext } from '../../context/ClientsProvider';
 import { formatDate } from '../../utils/dateUtils';
 import { getStatusTimestamp } from '../../utils/statusUtils';
@@ -11,7 +11,7 @@ import { getStatusTimestamp } from '../../utils/statusUtils';
 export default function PerformanceReportTable() {
   const { user } = useAuth();
   const { candidates } = useCandidateContext();
-  const { jobs } = useJobContext();
+  const { jobs } = useJobList();
   const { clients } = useClientsContext();
   // Filter to only show recruiters with designation "Recuiter"
   if (user?.designation !== "Recuiter") {

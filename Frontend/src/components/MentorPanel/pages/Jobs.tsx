@@ -1,7 +1,7 @@
 import {RequirementSummary} from "../../Common/Screening";
 import { useNavigate } from "react-router-dom";
 import "./requirements-design.css";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import {
   Plus,
   Briefcase,
@@ -14,7 +14,6 @@ import { useJobContext } from "../../../context/DataProvider";
 import { JobDetailsModal } from "./JobDetailedView";
 import { useAuth } from "../../../context/AuthProvider";
 import JobCard from "./Job/listjobs";
-import { useClientsContext } from "../../../context/ClientsProvider"; // Added
 
 import { useUserContext } from "../../../context/UserProvider";
 import { formatDate } from "../../../utils/dateUtils";
@@ -59,13 +58,12 @@ export const JobsManager = ({
     paginatedJobs: staffJobs,
     pagination: staffPagination,
     fetchPaginatedJobs,
-    loading: staffLoading,
+    pageLoading: staffLoading,
     deleteJob,
     updateJobStatus,
   } = useJobContext();
 
-  const { users, fetchUsers } = useUserContext(); // Added to get reportees for scoping
-  const { fetchClients } = useClientsContext(); // Added
+  const { users } = useUserContext(); // Added to get reportees for scoping
 
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -89,13 +87,6 @@ export const JobsManager = ({
     return "/Recruiter/candidates?" + params.toString();
   };
 
-
-  // Load filter options. Counts come from the filtered requirements response.
-  useEffect(() => {
-    if (recruiterView) return;
-    fetchUsers();
-    fetchClients();
-  }, [recruiterView]);
 
   // Team users for dropdowns (scoped to the logged-in user's hierarchy)
   const { createdByUsers, assignedToUsers } = useMemo(() => {
@@ -237,10 +228,12 @@ export const JobsManager = ({
     return () => { clearTimeout(timer); controller.abort(); };
   }, [recruiterView, user?._id, currentPage, limit, searchTerm, clientSearchTerm, filterStatus, refreshVersion]);
 
-  // Replaces the old useEffect(fetchJobs)
+  const lastSearch = useRef({ searchTerm, clientSearchTerm });
   useEffect(() => {
-    if (recruiterView) return;
-    const timer = setTimeout(() => {
+    if (recruiterView || !user?._id) return;
+    const changed = lastSearch.current.searchTerm !== searchTerm || lastSearch.current.clientSearchTerm !== clientSearchTerm;
+    const loadPage = () => {
+      lastSearch.current = { searchTerm, clientSearchTerm };
       fetchPaginatedJobs(currentPage, limit, {
         search: searchTerm,
         clientSearch: clientSearchTerm,
@@ -250,9 +243,10 @@ export const JobsManager = ({
         userId: user?._id || "",
         role: user?.designation || ""
       });
-    }, 300);
+    };
+    const timer = setTimeout(loadPage, changed ? 300 : 0);
     return () => clearTimeout(timer);
-  }, [currentPage, searchTerm, clientSearchTerm, filterStatus, filterCreatedBy, filterAssignedTo, user, recruiterView, refreshVersion]);
+  }, [currentPage, searchTerm, clientSearchTerm, filterStatus, filterCreatedBy, filterAssignedTo, user?._id, user?.designation, recruiterView, refreshVersion, fetchPaginatedJobs]);
 
   // Reset to page 1 on filter change
   useEffect(() => {
@@ -429,7 +423,7 @@ export const JobsManager = ({
         <section className="requirements-queue" aria-label="Requirements">
           <div className="requirements-queue-heading">
             <h3><span className="requirement-queue-beacon" /> Triage Queue</h3>
-            <span>Showing {paginatedJobs.length} {paginatedJobs.length === 1 ? "Item" : "Items"}</span>
+            {!loading && <span>Showing {paginatedJobs.length} {paginatedJobs.length === 1 ? "Item" : "Items"}</span>}
           </div>
           <div className="requirement-queue-items" key={currentPage}>
           {loading ? <div className="requirements-empty" role="status">Loading requirements...</div> : paginatedJobs.map(job => (
@@ -524,7 +518,7 @@ export const JobsManager = ({
         </section>}
       </div>
 
-      <nav className="requirements-pagination" aria-label="Requirements pagination">
+      {!loading && <nav className="requirements-pagination" aria-label="Requirements pagination">
         <p>
           Showing <strong>{pagination?.totalJobs ? (currentPage - 1) * limit + 1 : 0}</strong> to <strong>{Math.min(currentPage * limit, pagination?.totalJobs || 0)}</strong> of <strong>{pagination?.totalJobs || 0}</strong> requirements <span>({currentPage} of {totalPages})</span>
         </p>
@@ -538,7 +532,7 @@ export const JobsManager = ({
           ))}
           <button type="button" onClick={() => setCurrentPage(currentPage + 1)} disabled={currentPage >= totalPages}>Next</button>
         </div>
-      </nav>
+      </nav>}
 
       {/* No Results */}
       {!loading && paginatedJobs.length === 0 && (

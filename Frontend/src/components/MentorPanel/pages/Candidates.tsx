@@ -8,7 +8,7 @@ import { CandidateForm } from "./CandidatesForm";
 import { StatusUpdateModal } from "../../Common/StatusUpdateModal";
 import { CommentModal } from "../../Common/CommentModal";
 import { useCandidateContext } from "../../../context/CandidatesProvider";
-import { useJobContext } from "../../../context/DataProvider";
+import { useJobList } from "../../../context/DataProvider";
 import { useUserContext } from "../../../context/UserProvider";
 import { useAuth } from "../../../context/AuthProvider";
 import { toast } from "react-toastify";
@@ -35,7 +35,7 @@ export const CandidatesManager = ({ initialJobTitleFilter = "all", initialFormOp
     deleteCandidate,
   } = useCandidateContext();
   const { users, fetchUsers } = useUserContext();
-  const { jobs } = useJobContext();
+  const { jobs } = useJobList();
 
   const [searchTerm, setSearchTerm] = useState("");
   const [showForm, setShowForm] = useState(initialFormOpen);

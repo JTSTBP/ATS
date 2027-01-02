@@ -26,7 +26,7 @@ import {
 } from "lucide-react";
 import { CandidateForm } from "../MentorPanel/pages/CandidatesForm";
 import { useCandidateContext } from "../../context/CandidatesProvider";
-import { useJobContext } from "../../context/DataProvider";
+import { useJobList } from "../../context/DataProvider";
 import { useAuth } from "../../context/AuthProvider";
 import { toast } from "react-toastify";
 import { useSearchParams, useNavigate } from "react-router-dom";
@@ -139,7 +139,7 @@ export const AdminCandidates = ({ initialJobTitleFilter = "all", initialFormOpen
         deleteCandidate,
     } = useCandidateContext();
     const allCandidates = paginatedCandidates;
-    const { jobs } = useJobContext();
+    const { jobs } = useJobList();
 
     const [searchTerm, setSearchTerm] = useState("");
     const [showForm, setShowForm] = useState(initialFormOpen);

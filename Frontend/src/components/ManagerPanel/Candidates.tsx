@@ -17,7 +17,7 @@ import {
 import { getFilePreviewUrl } from "../../utils/imageUtils";
 import { CandidateForm } from "../MentorPanel/pages/CandidatesForm";
 import { useCandidateContext } from "../../context/CandidatesProvider";
-import { useJobContext } from "../../context/DataProvider";
+import { useJobList } from "../../context/DataProvider";
 import { useUserContext } from "../../context/UserProvider";
 import { useAuth } from "../../context/AuthProvider";
 import { toast } from "react-toastify";
@@ -126,7 +126,7 @@ export const ManagerCandidates = ({ initialJobTitleFilter = "all", initialFormOp
     loading,
     deleteCandidate,
   } = useCandidateContext();
-  const { jobs } = useJobContext();
+  const { jobs } = useJobList();
   const { users, fetchUsers } = useUserContext();
 
   const [searchTerm, setSearchTerm] = useState("");
