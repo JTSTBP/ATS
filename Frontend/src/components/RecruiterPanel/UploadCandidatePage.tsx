@@ -54,8 +54,14 @@ function mergeUploadFields(configured: NonNullable<Job["candidateFields"]>) {
 
 export default function UploadCandidatePage() {
     const { jobId } = useParams();
+    return <CandidateUpload key={jobId} jobId={jobId} />;
+}
+
+function CandidateUpload({ jobId }: { jobId?: string }) {
     const navigate = useNavigate();
-    const { jobs, fetchJobs } = useJobContext();
+    const { fetchJobById } = useJobContext();
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
     const [job, setJob] = useState<Job | null>(null);
 
     const reducedMotion = useReducedMotion();
@@ -77,17 +83,25 @@ export default function UploadCandidatePage() {
     const [screeningAnswers, setScreeningAnswers] = useState<Record<string, string>>({});
 
     useEffect(() => {
-        if (jobs.length === 0) {
-            fetchJobs();
-        }
-    }, [jobs.length, fetchJobs]);
+        if (!jobId) return;
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => {
+            controller.abort();
+            setLoadFailed(true);
+        }, 15000);
 
-    useEffect(() => {
-        if (jobId && jobs.length > 0) {
-            const foundJob = jobs.find((j) => j._id === jobId);
-            setJob(foundJob || null);
-        }
-    }, [jobId, jobs]);
+        void fetchJobById(jobId, controller.signal).then(result => {
+            window.clearTimeout(timeout);
+            if (controller.signal.aborted) return;
+            if (result) setJob(result);
+            else setLoadFailed(true);
+        });
+
+        return () => {
+            window.clearTimeout(timeout);
+            controller.abort();
+        };
+    }, [jobId, fetchJobById, attempt]);
 
     // Initialize form data based on job.candidateFields
     useEffect(() => {
@@ -330,6 +344,19 @@ export default function UploadCandidatePage() {
             setUploading(false);
         }
     };
+
+    if (!jobId || loadFailed) {
+        return (
+            <div className="flex flex-col items-center justify-center min-h-64 gap-4">
+                <p role="alert">Unable to load this requirement. Retry or reopen it from My Requirements.</p>
+                {jobId && <button type="button" className="candidate-upload-primary" onClick={() => {
+                    setLoadFailed(false);
+                    setAttempt(value => value + 1);
+                }}>Retry</button>}
+                <button type="button" onClick={() => navigate(-1)}>Go back</button>
+            </div>
+        );
+    }
 
     if (!job) {
         return (

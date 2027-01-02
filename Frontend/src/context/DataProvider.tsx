@@ -61,7 +61,7 @@ type JobContextType = {
   pageLoading: boolean;
   error: string | null;
   fetchJobs: () => Promise<void>;
-  fetchJobById: (id: string) => Promise<Job | null>;
+  fetchJobById: (id: string, signal?: AbortSignal) => Promise<Job | null>;
   createJob: (job: any) => Promise<void>;
   updateJob: (id: string, job: Partial<Job>) => Promise<void>;
   updateJobStatus: (id: string, status: string, userId: string) => Promise<void>;
@@ -186,14 +186,12 @@ export const JobProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   // 🔹 Fetch single job
-  const fetchJobById = useCallback(async (id: string) => {
+  const fetchJobById = useCallback(async (id: string, signal?: AbortSignal) => {
     try {
-      const res = await fetch(`${API_URL}/${id}`);
-      const data = await res.json();
-      if (data.success) return data.job;
-      throw new Error(data.message);
+      const data = await loadJobs(`${API_URL}/${encodeURIComponent(id)}`, signal);
+      return data.success && data.job?._id === id ? data.job : null;
     } catch (err) {
-      console.error("Failed to fetch job:", err);
+      if (!signal?.aborted) console.error("Failed to fetch job:", err);
       return null;
     }
   }, []);
