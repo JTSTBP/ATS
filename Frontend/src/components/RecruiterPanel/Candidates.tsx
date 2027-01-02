@@ -14,7 +14,7 @@ import { useCandidateContext } from "../../context/CandidatesProvider";
 import { useAuth } from "../../context/AuthProvider";
 import { useEffect, useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
-import { useJobContext } from "../../context/DataProvider";
+import { useJobFilters } from "../../context/DataProvider";
 import CandidateModal from "./CandidateModal";
 import { StatusUpdateModal } from "../Common/StatusUpdateModal";
 import { CommentModal } from "../Common/CommentModal";
@@ -140,7 +140,7 @@ export default function Candidates() {
     loading
   } = useCandidateContext();
   const { user } = useAuth();
-  const { jobs, fetchJobs } = useJobContext();
+  const jobs = useJobFilters();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const requirementId = searchParams.get('requirementId') || undefined;
@@ -197,8 +197,7 @@ export default function Candidates() {
   // Fetch Candidates (Server Side)
   useEffect(() => {
     if (user?._id) {
-      // Fetch Jobs for Dropdowns
-      fetchJobs();
+
 
       // Fetch Paginated Candidates
       fetchRoleBasedCandidates(
@@ -221,7 +220,7 @@ export default function Candidates() {
         }
       );
     }
-  }, [user, requirementId, debouncedSearch, statusFilter, clientFilter, jobTitleFilter, startDate, endDate, joinStartDate, joinEndDate, selectStartDate, selectEndDate, fetchJobs, fetchRoleBasedCandidates]);
+  }, [user, requirementId, debouncedSearch, statusFilter, clientFilter, jobTitleFilter, startDate, endDate, joinStartDate, joinEndDate, selectStartDate, selectEndDate, fetchRoleBasedCandidates]);
 
   // Handle Page Change
   const handlePageChange = (newPage: number) => {

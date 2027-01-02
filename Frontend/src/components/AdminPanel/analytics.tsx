@@ -1,9 +1,8 @@
+import { useReportData } from "../../context/useReportData";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Users, Briefcase, Building2, UserCheck, UserPlus, Monitor, MessageSquare, CheckCircle } from "lucide-react";
 import { useUserContext } from "../../context/UserProvider";
-import { useCandidateContext } from "../../context/CandidatesProvider";
-import { useJobContext } from "../../context/DataProvider";
 import { useClientsContext } from "../../context/ClientsProvider";
 import { getStatusTimestamp } from "../../utils/statusUtils";
 import {
@@ -41,20 +40,12 @@ function useScreenSize() {
 }
 
 export default function AnalyticsTab() {
-  const { users, fetchUsers } = useUserContext();
-  const { candidates, fetchallCandidates } = useCandidateContext();
-  const { jobs, fetchJobs } = useJobContext();
-  const { clients, fetchClients } = useClientsContext();
+  const { users } = useUserContext();
+  const { jobs, candidates } = useReportData();
+  const { clients } = useClientsContext();
   const navigate = useNavigate();
   const screenSize = useScreenSize();
 
-  useEffect(() => {
-    console.log("AnalyticsTab loaded - forcing refresh");
-    fetchUsers();
-    fetchallCandidates();
-    fetchJobs();
-    fetchClients();
-  }, []);
 
   // Date Filter State (Defaults to Current Month)
   const [dateRange, setDateRange] = useState<{ startDate: string; endDate: string }>(() => {

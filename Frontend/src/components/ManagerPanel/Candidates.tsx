@@ -1,3 +1,4 @@
+import { useClientsContext } from "../../context/ClientsProvider";
 import { getRequirementFilterOptions } from "../../utils/candidateRequirementFilters";
 import CandidateProfileCard, { CandidateStatusTabs } from '../Common/CandidateProfileCard';
 import { useState, useEffect, useMemo, useRef } from "react";
@@ -17,7 +18,7 @@ import {
 import { getFilePreviewUrl } from "../../utils/imageUtils";
 import { CandidateForm } from "../MentorPanel/pages/CandidatesForm";
 import { useCandidateContext } from "../../context/CandidatesProvider";
-import { useJobList } from "../../context/DataProvider";
+import { useJobFilters } from "../../context/DataProvider";
 import { useUserContext } from "../../context/UserProvider";
 import { useAuth } from "../../context/AuthProvider";
 import { toast } from "react-toastify";
@@ -126,8 +127,8 @@ export const ManagerCandidates = ({ initialJobTitleFilter = "all", initialFormOp
     loading,
     deleteCandidate,
   } = useCandidateContext();
-  const { jobs } = useJobList();
-  const { users, fetchUsers } = useUserContext();
+  const jobs = useJobFilters();
+  const { users } = useUserContext();
 
   const [searchTerm, setSearchTerm] = useState("");
   const [showForm, setShowForm] = useState(initialFormOpen);
@@ -184,7 +185,8 @@ export const ManagerCandidates = ({ initialJobTitleFilter = "all", initialFormOp
 
   const [currentPage, setCurrentPage] = useState(1);
   const limit = 10;
-  const [clients, setClients] = useState<any[]>([]);
+  const { clients: directory } = useClientsContext();
+  const clients = directory.filter((c): c is typeof c & { _id: string } => !!c._id);
 
   const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [pendingStatusChange, setPendingStatusChange] = useState<{
@@ -217,17 +219,7 @@ export const ManagerCandidates = ({ initialJobTitleFilter = "all", initialFormOp
     }
   }, [initialJobTitleFilter, searchParams]);
 
-  useEffect(() => {
-    fetchUsers();
-    fetch(`${import.meta.env.VITE_BACKEND_URL}/api/clients`,{headers:{Authorization:'Bearer '+localStorage.getItem('token')}})
-      .then(res => res.json())
-      .then(data => {
-        if (data.success && data.clients) {
-          setClients(data.clients);
-        }
-      })
-      .catch(err => console.error('Error fetching clients:', err));
-  }, []);
+
 
   useEffect(() => {
     if (!user?._id || !user?.designation) return;
@@ -248,7 +240,7 @@ export const ManagerCandidates = ({ initialJobTitleFilter = "all", initialFormOp
         selectStartDate,
         selectEndDate
       });
-    }, 300);
+    }, searchTerm ? 250 : 0);
     return () => clearTimeout(timer);
   }, [user?._id, user?.designation, currentPage, searchTerm, statusFilter, filterClient, filterJobTitle, filterStage, filterReporter, filterRecruiter, startDate, endDate, joinStartDate, joinEndDate, selectStartDate, selectEndDate, showForm, fetchRoleBasedCandidates]);
 

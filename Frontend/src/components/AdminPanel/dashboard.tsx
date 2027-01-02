@@ -2,17 +2,13 @@ import { Users, Briefcase, CalendarCheck, UserPlus, ClipboardCheck, Clock, Check
 import axios from "axios";
 import { toast } from "react-toastify";
 import { useUserContext } from "../../context/UserProvider";
-import { useJobContext } from "../../context/DataProvider";
-import { useClientsContext } from "../../context/ClientsProvider";
 import { formatDate } from "../../utils/dateUtils";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { animate, useReducedMotion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthProvider";
-import { useCandidateContext } from "../../context/CandidatesProvider";
 import FinanceDashboard from "./FinanceDashboard";
 import "./dashboard.css";
-import { getStatusTimestamp } from "../../utils/statusUtils";
 import {
   BarChart,
   Bar,
@@ -64,25 +60,12 @@ function MetricValue({ value }: { value: number }) {
 }
 
 export default function AdminDashboard() {
-  const { users, leaves, fetchAllLeaves, fetchUsers } = useUserContext();
-  const { jobs, fetchJobs } = useJobContext();
-  const { clients, fetchClients } = useClientsContext();
-  const { candidates, fetchallCandidates } = useCandidateContext();
+  const { users } = useUserContext();
   const navigate = useNavigate();
   const { user } = useAuth();
   const screenSize = useScreenSize();
   const reduceMotion = useReducedMotion();
   const [ceoReportSending, setCeoReportSending] = useState("");
-
-  // Fetch data on mount
-  useEffect(() => {
-    fetchUsers();
-    fetchAllLeaves();
-    fetchJobs();
-    fetchallCandidates();
-    fetchClients();
-
-  }, []);
 
   const [startDate, setStartDate] = useState(() => {
     const d = new Date();
@@ -99,190 +82,41 @@ export default function AdminDashboard() {
   });
 
 
-  // Filter functions
-  const filterByRange = (dateString: string | undefined | null) => {
-    if (!startDate && !endDate) return true;
-    if (!dateString) return false;
-    const date = new Date(dateString);
-    const start = startDate ? new Date(startDate) : null;
-    const end = endDate ? new Date(endDate) : null;
-
-    if (start) start.setHours(0, 0, 0, 0);
-    if (end) end.setHours(23, 59, 59, 999);
-
-    if (start && end) return date >= start && date <= end;
-    if (start) return date >= start;
-    if (end) return date <= end;
-    return true;
-  };
-
-  // Active jobs helper
-  const openJobIds = useMemo(() => {
-    return new Set(jobs.filter((j) => j.status === "Open").map(job => job._id?.toString()));
-  }, [jobs]);
-
-  const isOpenJobCandidate = (candidate: any) =>
-    candidate.jobId &&
-    openJobIds.has(candidate.jobId._id?.toString());
-
-  // Calculate statistics
-  const stats = useMemo(() => {
-    // Active jobs (status = Open) — always unfiltered
-    const openJobs = jobs.filter((j) => j.status === "Open");
-    const activeJobs = openJobs.length;
-
-    // Active Clients: unique clients that have at least one open job
-    const activeClientIds = new Set(
-      openJobs
-        .map(j => {
-          const cid = j.clientId;
-          if (!cid) return null;
-          return typeof cid === "object" && cid._id ? cid._id : String(cid);
-        })
-        .filter(Boolean)
-    );
-    const activeClients = activeClientIds.size;
-
-    // Positions Left: total noOfPositions across ALL open jobs minus joined count across ALL open jobs
-    const totalPositions = openJobs.reduce((sum, j) => sum + (Number(j.noOfPositions) || 0), 0);
-
-    const totalJoinedInOpenJobs = candidates.filter(candidate =>
-      candidate.status === "Joined" &&
-      candidate.jobId &&
-      openJobIds.has(candidate.jobId._id.toString())
-    ).length;
-
-    const remainingPositions = Math.max(0, totalPositions - totalJoinedInOpenJobs);
-
-
-    // Status-specific counts for candidates in range
-    // const newCandidates = candidates.filter((c) => c.status === "New" && filterByRange(c.createdAt)).length;
-    // const shortlistedCandidates = candidates.filter((c) => (c.status === "Shortlisted" || c.status === "Screen" || c.status === "Screened") && filterByRange(c.createdAt)).length;
-    // const interviewedCandidates = candidates.filter((c) => c.status === "Interviewed" && filterByRange(c.createdAt)).length;
-
-    // // Selection and Join counts based on their specific event dates in range
-    // const selectedCandidates = candidates.filter((c) => c.status === "Selected" && filterByRange(c.selectionDate)).length;
-    // const joinedCandidates = candidates.filter((c) => c.status === "Joined" && filterByRange(c.joiningDate)).length;
-
-
-    const newCandidates = candidates.filter(c =>
-      c.status === "New" &&
-      filterByRange(getStatusTimestamp(c, "New")) &&
-      isOpenJobCandidate(c)
-    ).length;
-
-    const shortlistedCandidates = candidates.filter(c =>
-      (c.status === "Shortlisted" ||
-        c.status === "Screen" ||
-        c.status === "Screened") &&
-      filterByRange(getStatusTimestamp(c, ["Shortlisted", "Screen", "Screened"])) &&
-      isOpenJobCandidate(c)
-    ).length;
-
-    const interviewedCandidates = candidates.filter(c =>
-      c.status === "Interviewed" &&
-      filterByRange(getStatusTimestamp(c, "Interviewed")) &&
-      isOpenJobCandidate(c)
-    ).length;
-
-    const activeCandidates = newCandidates + shortlistedCandidates + interviewedCandidates;
-
-    // Selection count based on selectionDate/statusHistory
-    const selectedCandidates = candidates.filter(c =>
-      c.status === "Selected" &&
-      filterByRange(getStatusTimestamp(c, "Selected", c.selectionDate)) &&
-      isOpenJobCandidate(c)
-    ).length;
-
-    // Joined count based on joiningDate/statusHistory - Includes ALL jobs
-    const joinedCandidates = candidates.filter(c =>
-      c.status === "Joined" &&
-      filterByRange(getStatusTimestamp(c, "Joined", c.joiningDate))
-    ).length;
-    console.log(activeCandidates, "activeCandidates")
-    return {
-      activeCandidates,
-      activeJobs,
-      totalPositions,
-      remainingPositions,
-      activeClients,
-      newCandidates,
-      shortlistedCandidates,
-      interviewedCandidates,
-      selectedCandidates,
-      joinedCandidates,
+  type Performance = { id: string; uploaded: number; shortlisted: number; joined: number };
+  type Overview = { stats: Record<string, number>; jobs: any[]; performance: Performance[] };
+  const [summary, setSummary] = useState<Overview>();
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (user?.designation !== 'Admin') return;
+    const controller = new AbortController();
+    const boundary = (value: string, end: boolean) => {
+      if (!value) return undefined;
+      const date = new Date(value);
+      if (end) date.setHours(23, 59, 59, 999);
+      else date.setHours(0, 0, 0, 0);
+      return date.toISOString();
     };
-  }, [users, leaves, jobs, candidates, clients, startDate, endDate, openJobIds]);
+    setFailed(false);
+    setSummary(undefined);
+    const timer = setTimeout(() => {
+      axios.get<Overview>(import.meta.env.VITE_BACKEND_URL + '/api/jobs/admin-overview', {
+        params: { from: boundary(startDate,false), to: boundary(endDate,true) },
+        signal: controller.signal,
+        headers: { Authorization: 'Bearer ' + localStorage.getItem('token') }
+      }).then(({data}) => { if (!controller.signal.aborted) setSummary(data); })
+        .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    }, 0);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [startDate,endDate,user?._id,user?.designation,retry]);
 
-  // Prepare Recruiter Performance Data
   const recruiterPerformanceData = useMemo(() => {
-    const recruiterStats: Record<string, { name: string; uploaded: number; shortlisted: number; joined: number }> = {};
-
-    // Initialize with all recruiters - Filtered by month if needed? 
-    // Usually performance is based on candidate activity, but let's filter the recruiters themselves first??
-    // Actually, usually you want to see performance of *all* recruiters for the *selected period*.
-    // So we should filter candidates by date, but keep all recruiters visible.
-
-    users.forEach(u => {
-      if (u.designation?.toLowerCase().includes("recruiter") || u.isAdmin) {
-        recruiterStats[u._id] = { name: u.name, uploaded: 0, shortlisted: 0, joined: 0 };
-      }
-    });
-
-    candidates.forEach((c) => {
-      const creator = c.createdBy;
-      if (!creator) return;
-
-      const creatorId = typeof creator === 'object' && '_id' in creator ? (creator as any)._id : String(creator);
-      const creatorName = typeof creator === 'object' && 'name' in creator ? (creator as any).name : "Unknown";
-
-      if (!recruiterStats[creatorId]) {
-        recruiterStats[creatorId] = { name: creatorName, uploaded: 0, shortlisted: 0, joined: 0 };
-      }
-
-      // Check if candidate belongs to an OPEN job
-      if (!isOpenJobCandidate(c)) return;
-
-
-      // 1. Uploaded - based on creation date
-      if (c.createdAt && filterByRange(c.createdAt)) {
-        recruiterStats[creatorId].uploaded += 1;
-      }
-
-      // 2. Shortlisted - ONLY if current status is Shortlisted/Screen/Screened AND timestamp is in range
-      if (["Shortlisted", "Screen", "Screened"].includes(c.status || "")) {
-        const shortlistedTimestamp = getStatusTimestamp(c, ["Shortlisted", "Screen", "Screened"]);
-        if (shortlistedTimestamp && filterByRange(shortlistedTimestamp)) {
-          recruiterStats[creatorId].shortlisted += 1;
-        }
-      }
-
-      // 3. Joined - ONLY if current status is Joined/Selected AND timestamp is in range
-      // Joined: Includes ALL jobs
-      if (c.status === "Joined") {
-        const joinedTimestamp = getStatusTimestamp(c, "Joined", c.joiningDate);
-        if (joinedTimestamp && filterByRange(joinedTimestamp)) {
-          recruiterStats[creatorId].joined += 1;
-        }
-      } else if (c.status === "Selected") {
-        // Selected: ONLY if belongs to an OPEN job
-        if (!isOpenJobCandidate(c)) return;
-        const selectedTimestamp = getStatusTimestamp(c, "Selected", c.selectionDate);
-        if (selectedTimestamp && filterByRange(selectedTimestamp)) {
-          // Selected counts as joined for this graph? User asked for "Joined", usually implies both final stages.
-          // Previous implementation combined them. Let's keep it consistent with "Joined/Selected" label.
-          recruiterStats[creatorId].joined += 1;
-        }
-      }
-    });
-
-    const allRecruiters = Object.values(recruiterStats)
-      .sort((a, b) => b.uploaded - a.uploaded);
-
-    // Limit based on screen size to prevent label crowding
-    const maxRecruiters = screenSize === 'mobile' ? 5 : screenSize === 'tablet' ? 8 : 12;
-    return allRecruiters.slice(0, maxRecruiters);
-  }, [candidates, users, startDate, endDate, screenSize, jobs, openJobIds]);
+    const totals = new Map(summary?.performance.map(row => [row.id,row] as const));
+    return users.filter(u => totals.has(u._id) || u.designation?.toLowerCase().includes('recruiter') || u.isAdmin)
+      .map(u => ({ name:u.name, uploaded:0,shortlisted:0,joined:0,...totals.get(u._id) }))
+      .sort((a,b) => b.uploaded-a.uploaded)
+      .slice(0, screenSize === 'mobile' ? 5 : screenSize === 'tablet' ? 8 : 12);
+  },[summary,users,screenSize]);
 
   const triggerCeoReport = async (label: string, endpoint: string, body: Record<string, unknown>) => {
     setCeoReportSending(label);
@@ -311,7 +145,9 @@ export default function AdminDashboard() {
 
   if (user?.designation === 'Finance') return <FinanceDashboard />;
 
-  const openJobs = jobs.filter(job => job.status === 'Open');
+  if (failed) return <div role="alert" className="p-6">Unable to load dashboard totals. <button onClick={() => setRetry(n=>n+1)}>Retry</button></div>;
+  if (!summary) return <div role="status" className="p-6">Loading dashboard…</div>;
+  const { stats, jobs: openJobs } = summary;
   const recruiterHighlights = [
     { label: '#1 TOP SOURCING', tone: 'blue', recruiter: recruiterPerformanceData.find(recruiter => recruiter.uploaded > 0) },
     { label: '#2 CONVERSION', tone: 'amber', recruiter: [...recruiterPerformanceData].filter(recruiter => recruiter.uploaded > 0 && recruiter.joined > 0).sort((a, b) => b.joined / b.uploaded - a.joined / a.uploaded)[0] },
@@ -411,7 +247,7 @@ export default function AdminDashboard() {
             </article>)}
             {!openJobs.length && <div className="dashboard-empty"><Briefcase size={28} /><p>No active requirements found.</p></div>}
           </div>
-          <div className="dashboard-jobs-footer"><span>Showing {Math.min(5, openJobs.length)} of {openJobs.length} open requirements</span><button type="button" onClick={() => navigate('/Admin/jobs')}>View All Requirements <ArrowRight size={15} /></button></div>
+          <div className="dashboard-jobs-footer"><span>Showing {Math.min(5, openJobs.length)} of {stats.activeJobs} open requirements</span><button type="button" onClick={() => navigate('/Admin/jobs')}>View All Requirements <ArrowRight size={15} /></button></div>
         </section>
       </div>
     </div>

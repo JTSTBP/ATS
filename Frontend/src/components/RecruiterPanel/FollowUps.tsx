@@ -327,7 +327,7 @@ export default function FollowUps() {
     // Invalidate earlier results as soon as the filters change.
     requirementRequestId.current += 1;
     setLoading(true);
-    const timer = setTimeout(() => loadRequirements(controller.signal), 300);
+    const timer = setTimeout(() => loadRequirements(controller.signal), search || location ? 250 : 0);
     return () => {
       clearTimeout(timer);
       controller.abort();

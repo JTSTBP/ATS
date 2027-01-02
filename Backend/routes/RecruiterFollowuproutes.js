@@ -585,7 +585,7 @@ const getCandidateCommunicationSnapshot = async (candidateIds, scope = {}) => {
     if (bucket && !bucket.lastCommunication) bucket.lastCommunication = communication;
     if (bucket && communication.channel === 'EMAIL' && communication.replyDetectedAt && (!bucket.emailRespondedAt || new Date(communication.replyDetectedAt) > new Date(bucket.emailRespondedAt))) bucket.emailRespondedAt = communication.replyDetectedAt;
   });
-  followUps.forEach((followUp) => {
+  displayDueStatus(followUps).forEach((followUp) => {
     const bucket = byCandidate.get(String(followUp.candidateId));
     if (!bucket) return;
     if (["Pending", "Overdue"].includes(followUp.status) && !bucket.nextFollowUp) bucket.nextFollowUp = followUp;
@@ -973,32 +973,55 @@ router.post('/candidates/:candidateId/suppress-email', async (req, res) => {
   } catch (error) { res.status(error.status || 500).json({ message: error.status ? error.message : 'Unable to stop email' }); }
 });
 
+// Calendar dates are entered as YYYY-MM-DD. Derive urgency without a write on every read.
+function followUpDay() {
+  const start = new Date();
+  start.setHours(0,0,0,0);
+  const end = new Date(start);
+  end.setHours(23,59,59,999);
+  return { start, end };
+}
+function displayDueStatus(items, start = followUpDay().start) {
+  for (const item of items) {
+    if (["Pending","Overdue"].includes(item.status) && item.dueDate)
+      item.status = item.dueDate < start ? "Overdue" : "Pending";
+  }
+  return items;
+}
 router.get("/summary", async (req, res) => {
   try {
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    const end = new Date();
-    end.setHours(23, 59, 59, 999);
-    const now = new Date();
+    const { start, end } = followUpDay();
     const base = ownerScope(req);
-    const [todays, overdue, pendingCalls, pendingEmails, pendingWhatsApp, completedToday, stages] = await Promise.all([
-      FollowUp.countDocuments({ ...base, dueDate: { $gte: start, $lte: end }, status: "Pending" }),
-      FollowUp.countDocuments({ ...base, dueDate: { $lt: start }, status: "Pending" }),
-      FollowUp.countDocuments({ ...base, type: "Call", status: "Pending" }),
-      FollowUp.countDocuments({ ...base, type: "Email", status: "Pending" }),
-      FollowUp.countDocuments({ ...base, type: "WhatsApp", status: "Pending" }),
-      FollowUp.countDocuments({ ...base, completedAt: { $gte: start, $lte: end }, status: "Completed" }),
+    const count = (...conditions) => ({ $sum: { $cond: [{ $and: conditions }, 1, 0] } });
+    const pending = { $in: ["$status", ["Pending","Overdue"]] };
+    const channel = type => count(pending, { $eq: ["$type", type] });
+    const [totals, stages] = await Promise.all([
+      FollowUp.aggregate([
+        { $match: { ...base, $or: [
+          { status: { $in: ["Pending","Overdue"] } },
+          { status: "Completed", completedAt: { $gte: start, $lte: end } }
+        ] } },
+        { $group: {
+          _id: null,
+          todays: count(pending, { $gte: ["$dueDate", start] }, { $lte: ["$dueDate", end] }),
+          overdue: count(pending, { $lt: ["$dueDate", start] }),
+          pendingCalls: channel("Call"),
+          pendingEmails: channel("Email"),
+          pendingWhatsApp: channel("WhatsApp"),
+          completedToday: count({ $eq: ["$status", "Completed"] })
+        } }
+      ]),
       pendingLinkedIn(req, true).then(match => SourcedCandidate.aggregate([
         { $match: match },
         { $group: { _id: { $ifNull: ['$linkedinStage', 'waiting'] }, count: { $sum: 1 } } }
       ])),
     ]);
+    const { todays=0, overdue=0, pendingCalls=0, pendingEmails=0, pendingWhatsApp=0, completedToday=0 } = totals[0] || {};
     const linkedin = { waiting: 0, accepted: 0, messaged: 0 };
     for (const stage of stages) {
       if (Object.hasOwn(linkedin, stage._id)) linkedin[stage._id] = stage.count;
     }
     const pendingLinkedInCount = linkedin.waiting + linkedin.accepted + linkedin.messaged;
-    await FollowUp.updateMany({ ...base, dueDate: { $lt: now }, status: "Pending" }, { $set: { status: "Overdue" } });
     res.json({ success: true, summary: { todays, overdue, pendingCalls, pendingEmails, pendingWhatsApp, completedToday, linkedin, pendingLinkedIn: pendingLinkedInCount } });
   } catch (error) {
     res.status(500).json({ success: false, message: "Failed to load summary" });
@@ -1587,7 +1610,7 @@ router.get("/candidates/:candidateId/follow-ups", async (req, res) => {
   const { candidate } = await assertCandidateAccess(req, req.params.candidateId);
   if (!candidate) return res.status(404).json({ success: false, message: "Candidate not found" });
   const followUps = await FollowUp.find({ candidateId: candidate._id }).sort({ dueDate: 1, dueTime: 1 }).lean();
-  res.json({ success: true, followUps });
+  res.json({ success: true, followUps: displayDueStatus(followUps) });
 });
 
 router.get("/follow-ups", async (req, res) => {
@@ -1598,7 +1621,11 @@ router.get("/follow-ups", async (req, res) => {
   }
   const filters = {};
   if (requirementId) filters.requirementId = requirementId;
-  if (status && status !== "all") filters.status = status;
+  const {start} = followUpDay();
+  if (status === "Pending" || status === "Overdue") {
+    filters.status = { $in: ["Pending","Overdue"] };
+    filters.dueDate = status === "Pending" ? { $gte:start } : { $lt:start };
+  } else if (status && status !== "all") filters.status = status;
   if (type && type !== "all") filters.type = type;
   const query = scopedQuery(filters, ownerScope(req));
   const followUps = await FollowUp.find(query)
@@ -1606,7 +1633,7 @@ router.get("/follow-ups", async (req, res) => {
     .populate("requirementId", "title")
     .sort({ dueDate: 1, dueTime: 1 })
     .lean();
-  res.json({ success: true, followUps });
+  res.json({ success: true, followUps: displayDueStatus(followUps) });
 });
 
 router.patch("/:followUpId", async (req, res) => {

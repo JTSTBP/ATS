@@ -1,20 +1,18 @@
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useReportData } from "../../context/useReportData";
+import { useState, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Search, Info, Check, Users, Briefcase, CalendarCheck, X, UserPlus, ClipboardCheck, Clock, CheckCircle, Filter, Building2 } from "lucide-react";
 import { useAuth } from "../../context/AuthProvider";
 import { useUserContext } from "../../context/UserProvider";
-import { useCandidateContext } from "../../context/CandidatesProvider";
 import { useClientsContext } from "../../context/ClientsProvider";
-import { useJobContext } from "../../context/DataProvider";
 import { motion, AnimatePresence } from "framer-motion";
 import { formatDate } from "../../utils/dateUtils";
 
 export default function ManagerReports() {
   const { user } = useAuth();
-  const { users, fetchUsers } = useUserContext();
-  const { candidates, fetchallCandidates } = useCandidateContext();
-  const { clients, fetchClients } = useClientsContext();
-  const { jobs, fetchJobs } = useJobContext();
+  const { users } = useUserContext();
+  const { jobs, candidates } = useReportData();
+  const { clients } = useClientsContext();
   const navigate = useNavigate();
   const [candidatePopupData, setCandidatePopupData] = useState<{ title: string, clientName: string, candidates: any[] } | null>(null);
 
@@ -47,12 +45,6 @@ export default function ManagerReports() {
   const [recruiterSearch, setRecruiterSearch] = useState("");
   const [jobSearch, setJobSearch] = useState("");
 
-  useEffect(() => {
-    fetchUsers();
-    fetchallCandidates();
-    fetchClients();
-    fetchJobs();
-  }, []);
 
   const activeUsers = useMemo(() => users.filter((u: any) => !u.isDisabled), [users]);
 

@@ -1,3 +1,5 @@
+import { useUserContext } from "../../context/UserProvider";
+import { useClientsContext } from "../../context/ClientsProvider";
 import {CandidateExtras} from "../Common/CandidateTools";
 import { getRequirementFilterOptions } from "../../utils/candidateRequirementFilters";
 import "./candidate-design.css";
@@ -26,7 +28,7 @@ import {
 } from "lucide-react";
 import { CandidateForm } from "../MentorPanel/pages/CandidatesForm";
 import { useCandidateContext } from "../../context/CandidatesProvider";
-import { useJobList } from "../../context/DataProvider";
+import { useJobFilters } from "../../context/DataProvider";
 import { useAuth } from "../../context/AuthProvider";
 import { toast } from "react-toastify";
 import { useSearchParams, useNavigate } from "react-router-dom";
@@ -139,7 +141,7 @@ export const AdminCandidates = ({ initialJobTitleFilter = "all", initialFormOpen
         deleteCandidate,
     } = useCandidateContext();
     const allCandidates = paginatedCandidates;
-    const { jobs } = useJobList();
+    const jobs = useJobFilters();
 
     const [searchTerm, setSearchTerm] = useState("");
     const [showForm, setShowForm] = useState(initialFormOpen);
@@ -162,8 +164,9 @@ export const AdminCandidates = ({ initialJobTitleFilter = "all", initialFormOpen
     const [currentPage, setCurrentPage] = useState(1);
     const [limit, setLimit] = useState(10);
 
-    const [clients, setClients] = useState<any[]>([]);
-    const [mentors, setMentors] = useState<any[]>([]);
+    const { clients: directory } = useClientsContext();
+  const clients = directory.filter((c): c is typeof c & { _id: string } => !!c._id);
+    const { users: mentors } = useUserContext();
 
     useEffect(() => {
         const jobTitleFromUrl = searchParams.get("jobTitle");
@@ -178,33 +181,6 @@ export const AdminCandidates = ({ initialJobTitleFilter = "all", initialFormOpen
             setStatusFilter(statusFromUrl);
         }
     }, [initialJobTitleFilter, searchParams]);
-
-    // 1️⃣ Fetch all candidates and clients on load
-    // 1️⃣ Fetch data (clients & initial candidates)
-    useEffect(() => {
-        // Fetch clients
-        fetch(`${import.meta.env.VITE_BACKEND_URL}/api/clients`,{headers:{Authorization:'Bearer '+localStorage.getItem('token')}})
-            .then(res => res.json())
-            .then(data => {
-                if (data.success && data.clients) {
-                    setClients(data.clients);
-                }
-            })
-            .catch(err => console.error('Error fetching clients:', err));
-
-        // Fetch users (mentors)
-        fetch(`${import.meta.env.VITE_BACKEND_URL}/api/users`)
-            .then(res => res.json())
-            .then(data => {
-                if (Array.isArray(data)) {
-                    // Filter or show all users? Usually, reporters are Mentors or Managers.
-                    // For now, let's show all users as options to be safe, or just mentors.
-                    // User request says "Reportees column filteration", which filters by the reporter's name.
-                    setMentors(data);
-                }
-            })
-            .catch(err => console.error('Error fetching mentors:', err));
-    }, []);
 
     // 2️⃣ Fetch Paginated Candidates when filters/page change
     useEffect(() => {
@@ -236,7 +212,7 @@ export const AdminCandidates = ({ initialJobTitleFilter = "all", initialFormOpen
                 selectEndDate
             });
 
-        }, 300); // Debounce search
+        }, searchTerm ? 250 : 0); // Debounce search
         return () => clearTimeout(timer);
     }, [currentPage, limit, searchTerm, statusFilter, filterClient, filterJobTitle, filterReporter, filterRecruiter, filterJobStatus, user, showForm, startDate, endDate, joinStartDate, joinEndDate, selectStartDate, selectEndDate, fetchPaginatedCandidates]);
 

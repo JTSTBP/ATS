@@ -1,3 +1,4 @@
+import { useClientsContext } from "../../../context/ClientsProvider";
 import { getRequirementFilterOptions } from "../../../utils/candidateRequirementFilters";
 import CandidateProfileCard, { CandidateStatusTabs } from '../../Common/CandidateProfileCard';
 import { useState, useEffect, useMemo } from "react";
@@ -8,7 +9,7 @@ import { CandidateForm } from "./CandidatesForm";
 import { StatusUpdateModal } from "../../Common/StatusUpdateModal";
 import { CommentModal } from "../../Common/CommentModal";
 import { useCandidateContext } from "../../../context/CandidatesProvider";
-import { useJobList } from "../../../context/DataProvider";
+import { useJobFilters } from "../../../context/DataProvider";
 import { useUserContext } from "../../../context/UserProvider";
 import { useAuth } from "../../../context/AuthProvider";
 import { toast } from "react-toastify";
@@ -34,8 +35,8 @@ export const CandidatesManager = ({ initialJobTitleFilter = "all", initialFormOp
     loading,
     deleteCandidate,
   } = useCandidateContext();
-  const { users, fetchUsers } = useUserContext();
-  const { jobs } = useJobList();
+  const { users } = useUserContext();
+  const jobs = useJobFilters();
 
   const [searchTerm, setSearchTerm] = useState("");
   const [showForm, setShowForm] = useState(initialFormOpen);
@@ -87,9 +88,7 @@ export const CandidatesManager = ({ initialJobTitleFilter = "all", initialFormOp
       .sort((a: any, b: any) => String(a.name || "").localeCompare(String(b.name || "")));
   }, [user?._id, user?.designation, users]);
 
-  useEffect(() => {
-    fetchUsers();
-  }, []);
+
 
   useEffect(() => {
     if (filterRecruiter === "all") return;
@@ -101,7 +100,8 @@ export const CandidatesManager = ({ initialJobTitleFilter = "all", initialFormOp
 
   const [currentPage, setCurrentPage] = useState(1);
   const limit = 10;
-  const [clients, setClients] = useState<any[]>([]);
+  const { clients: directory } = useClientsContext();
+  const clients = directory.filter((c): c is typeof c & { _id: string } => !!c._id);
 
 
 
@@ -249,7 +249,7 @@ export const CandidatesManager = ({ initialJobTitleFilter = "all", initialFormOp
         selectEndDate,
         recruiterId: filterRecruiter
       });
-    }, 300);
+    }, searchTerm ? 250 : 0);
     return () => clearTimeout(timer);
   }, [user?._id, user?.designation, currentPage, searchTerm, statusFilter, filterClient, filterJobTitle, filterStage, startDate, endDate, joinStartDate, joinEndDate, selectStartDate, selectEndDate, filterRecruiter, showForm, fetchRoleBasedCandidates]);
 
@@ -257,17 +257,7 @@ export const CandidatesManager = ({ initialJobTitleFilter = "all", initialFormOp
     setCurrentPage(1);
   }, [searchTerm, statusFilter, filterClient, filterJobTitle, filterStage, startDate, endDate, joinStartDate, joinEndDate, selectStartDate, selectEndDate, filterRecruiter]);
 
-  useEffect(() => {
-    // Fetch all clients from API
-    fetch(`${import.meta.env.VITE_BACKEND_URL}/api/clients`,{headers:{Authorization:'Bearer '+localStorage.getItem('token')}})
-      .then(res => res.json())
-      .then(data => {
-        if (data.success && data.clients) {
-          setClients(data.clients);
-        }
-      })
-      .catch(err => console.error('Error fetching clients:', err));
-  }, []);
+
 
 
   const handlePageChange = (newPage: number) => {

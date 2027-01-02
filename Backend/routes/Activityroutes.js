@@ -570,13 +570,10 @@ async function getTeamMemberIds(userId, userDesignation) {
             teamIds.push(...mentorIds.map(id => id.toString()));
 
             // Get all recruiters under these mentors
-            for (const mentorId of mentorIds) {
-                const recruiters = await User.find({
-                    reporter: mentorId,
-                    designation: "Recruiter"
-                }).select("_id");
-                teamIds.push(...recruiters.map((r) => r._id.toString()));
-            }
+            const recruiters = await User.find({
+                reporter: { $in: mentorIds }, designation: "Recruiter"
+            }).select("_id");
+            teamIds.push(...recruiters.map(r => String(r._id)));
         } else if (userDesignation === "Mentor") {
             // Mentor sees: themselves + recruiters reporting to them
             const recruiters = await User.find({

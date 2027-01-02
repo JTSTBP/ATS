@@ -1,23 +1,21 @@
-import { useState, useEffect, useMemo } from "react";
+import { useReportData } from "../../context/useReportData";
+import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { Search, Filter, Check, Users, Briefcase, CalendarCheck, X, UserPlus, ClipboardCheck, Clock, CheckCircle, Building2, Loader2, Download } from "lucide-react";
 import { useUserContext } from "../../context/UserProvider";
-import { useCandidateContext } from "../../context/CandidatesProvider";
 import { useClientsContext } from "../../context/ClientsProvider";
-import { useJobContext } from "../../context/DataProvider";
 import { motion, AnimatePresence } from "framer-motion";
 import { formatDate } from "../../utils/dateUtils";
 import { getStatusTimestamp } from "../../utils/statusUtils";
 
 export default function ReportsTab() {
-  const { users, fetchUsers, loading: usersLoading } = useUserContext();
-  const { candidates, fetchallCandidates, loading: candidatesLoading } = useCandidateContext();
-  const { clients, fetchClients, loading: clientsLoading } = useClientsContext();
-  const { jobs, fetchJobs, loading: jobsLoading } = useJobContext();
+  const { users, loading: usersLoading } = useUserContext();
+  const { jobs, candidates, loading: candidatesLoading } = useReportData();
+  const { clients, loading: clientsLoading } = useClientsContext();
   const navigate = useNavigate();
   const [candidatePopupData, setCandidatePopupData] = useState<{ title: string, clientName: string, status: string, jobTitle: string, candidates: any[] } | null>(null);
 
-  const isAnyLoading = usersLoading || candidatesLoading || clientsLoading || jobsLoading;
+  const isAnyLoading = usersLoading || candidatesLoading || clientsLoading;
 
   // Global date filter - filters JOBS rows only by Date Received (job.createdAt)
   const [startDate, setStartDate] = useState(() => {
@@ -82,12 +80,6 @@ export default function ReportsTab() {
   const [perfRecruiterFilter, setPerfRecruiterFilter] = useState("");
   const [perfMentorFilter, setPerfMentorFilter] = useState("");
 
-  useEffect(() => {
-    fetchUsers();
-    fetchallCandidates();
-    fetchClients();
-    fetchJobs();
-  }, []);
 
   const perfDateRange = useMemo(() => {
     const now = new Date();

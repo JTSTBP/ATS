@@ -8,7 +8,7 @@ const API_BASE_URL =
   import.meta.env.VITE_BACKEND_URL;
 const API_URL = `${API_BASE_URL}/api/CandidatesJob`;
 
-type Candidate = {
+export type Candidate = {
   contactSource?: string | null;
   _id?: string;
   jobId: string | any;
@@ -176,11 +176,15 @@ export const CandidateProvider: React.FC<{ children: React.ReactNode }> = ({
     totalCandidates: 0,
   });
 
+  const pageRequest = useRef<AbortController | null>(null);
   const fetchPaginatedCandidates = useCallback(async (
     page: number,
     limit: number,
     filters: any = {}
   ) => {
+    pageRequest.current?.abort();
+    const controller = new AbortController();
+    pageRequest.current = controller;
     setLoading(true);
     try {
       const params = {
@@ -190,7 +194,8 @@ export const CandidateProvider: React.FC<{ children: React.ReactNode }> = ({
         ...filters
       };
 
-      const { data } = await axios.get(`${API_URL}`, { params });
+      const { data } = await axios.get(`${API_URL}`, { params, signal: controller.signal });
+      if (controller.signal.aborted) return;
 
       if (data.success) {
         setPaginatedCandidates(data.candidates);
@@ -204,10 +209,11 @@ export const CandidateProvider: React.FC<{ children: React.ReactNode }> = ({
         throw new Error("Failed to load candidates");
       }
     } catch (err: any) {
+      if (controller.signal.aborted) return;
       setError(err.message);
       toast.error("Failed to load candidates");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, []);
 
@@ -221,6 +227,9 @@ export const CandidateProvider: React.FC<{ children: React.ReactNode }> = ({
     limit: number,
     filters: any = {}
   ) => {
+    pageRequest.current?.abort();
+    const controller = new AbortController();
+    pageRequest.current = controller;
     setLoading(true);
     console.log("🚀 Frontend Fetching Role-Based Candidates:", { userId, designation, page, limit, filters });
     try {
@@ -233,8 +242,8 @@ export const CandidateProvider: React.FC<{ children: React.ReactNode }> = ({
         ...filters
       };
 
-      const { data } = await axios.get(`${API_URL}/role-based-candidates`, { params });
-      console.log("✅ API Response for role-based candidates:", data);
+      const { data } = await axios.get(`${API_URL}/role-based-candidates`, { params, signal: controller.signal });
+      if (controller.signal.aborted) return;
 
       if (data.success) {
         setPaginatedCandidates(data.candidates);
@@ -248,11 +257,12 @@ export const CandidateProvider: React.FC<{ children: React.ReactNode }> = ({
         throw new Error(data.message || "Failed to load candidates");
       }
     } catch (err: any) {
+      if (controller.signal.aborted) return;
       console.error("❌ Error in fetchRoleBasedCandidates:", err);
       setError(err.message);
       toast.error(`Failed to load candidates: ${err.response?.data?.message || err.message || 'Connection Error'}`);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, []);
 
@@ -262,6 +272,9 @@ export const CandidateProvider: React.FC<{ children: React.ReactNode }> = ({
     limit: number,
     filters: any = {}
   ) => {
+    pageRequest.current?.abort();
+    const controller = new AbortController();
+    pageRequest.current = controller;
     setLoading(true);
     try {
       const params = {
@@ -271,7 +284,8 @@ export const CandidateProvider: React.FC<{ children: React.ReactNode }> = ({
         ...filters
       };
 
-      const { data } = await axios.get(`${API_URL}/user/${userId}`, { params });
+      const { data } = await axios.get(`${API_URL}/user/${userId}`, { params, signal: controller.signal });
+      if (controller.signal.aborted) return;
 
       if (data.success) {
         setPaginatedCandidates(data.candidates);
@@ -284,10 +298,11 @@ export const CandidateProvider: React.FC<{ children: React.ReactNode }> = ({
         throw new Error("Failed to load candidates");
       }
     } catch (err: any) {
+      if (controller.signal.aborted) return;
       setError(err.message);
       toast.error("Failed to load candidates");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, []);
 

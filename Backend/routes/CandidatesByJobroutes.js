@@ -456,6 +456,16 @@ router.get("/", ...teamRead, async (req, res) => {
     // OR we can use the pipeline with no limit. 
     // Given the complexity of the previous populations (nested deep), let's FALLBACK to the original Mongoose Find for non-paginated requests to modify as little risk as possible.
 
+    if (req.query.view === "report") {
+      if (!["Admin","Manager","Mentor"].includes(req.user.designation)) return res.sendStatus(403);
+      const candidates = await Candidate.find(req.scope || {})
+        .select("createdAt updatedAt status createdBy jobId selectionDate joiningDate expectedJoiningDate interviewStage interviewDate interviewRound droppedBy droppedReason rejectedBy rejectionReason notes dynamicFields statusHistory.status statusHistory.timestamp")
+        .populate({path:"createdBy",select:"name email designation reporter",populate:{path:"reporter",select:"name"}})
+        .populate({path:"jobId",select:"title clientId",populate:{path:"clientId",select:"companyName"}})
+        .sort({createdAt:-1}).lean();
+      return res.json({success:true,candidates});
+    }
+
     const candidates = await Candidate.find(req.scope || {})
       .populate({
         path: "createdBy",

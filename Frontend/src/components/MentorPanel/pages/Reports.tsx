@@ -1,9 +1,8 @@
+import { useReportData } from "../../../context/useReportData";
 import { useEffect, useState, useMemo } from 'react';
 import { BarChart3, TrendingUp, Users, CheckCircle, UserPlus, ClipboardCheck, Clock, Search, X, Filter } from 'lucide-react';
 import { useAuth } from '../../../context/AuthProvider';
 import { useUserContext } from '../../../context/UserProvider';
-import { useCandidateContext } from '../../../context/CandidatesProvider';
-import { useJobContext } from '../../../context/DataProvider';
 import { useClientsContext } from '../../../context/ClientsProvider';
 import { formatDate } from '../../../utils/dateUtils';
 import { getStatusTimestamp } from '../../../utils/statusUtils';
@@ -28,9 +27,8 @@ type JobPerformance = {
 export const MentorReports = () => {
     const { user } = useAuth();
     const { users } = useUserContext();
-    const { candidates, fetchallCandidates } = useCandidateContext();
-    const { jobs, fetchJobs } = useJobContext();
-    const { clients, fetchClients } = useClientsContext();
+  const { jobs, candidates } = useReportData();
+    const { clients } = useClientsContext();
 
     // --- Search & Filter States for Recruiter Performance ---
     const [recruiterSearch, setRecruiterSearch] = useState("");
@@ -70,11 +68,6 @@ export const MentorReports = () => {
 
     const [jobPerformance, setJobPerformance] = useState<JobPerformance[]>([]);
 
-    useEffect(() => {
-        fetchJobs();
-        fetchallCandidates();
-        fetchClients();
-    }, []);
 
     useEffect(() => {
         if (!user || !jobs || !candidates || !users) return;

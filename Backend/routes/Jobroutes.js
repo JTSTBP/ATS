@@ -73,6 +73,19 @@ const Candidate = require("../models/CandidatesByJob");
 const { candidateTabStatus } = require("../utils/candidateTabStatus");
 
 // 📋 Get all jobs with Pagination & Filtering
+router.get("/admin-overview", protect, async (req, res) => {
+  if (req.user.designation !== "Admin") return res.sendStatus(403);
+  const {from,to}=req.query;
+  const start=from ? new Date(from) : null, end=to ? new Date(to) : null;
+  if ((start && isNaN(start.getTime())) || (end && isNaN(end.getTime()))) return res.sendStatus(400);
+  try {
+    res.json(await require("../services/adminOverview").overview(Job,Candidate,start,end));
+  } catch (error) {
+    console.error("Dashboard summary failed",error.message);
+    res.status(500).json({message:"Unable to load dashboard totals."});
+  }
+});
+
 router.get("/", protect, async (req, res) => {
   try {
     const { page, limit, search, status } = req.query;
@@ -84,6 +97,13 @@ router.get("/", protect, async (req, res) => {
 
     // If no pagination params, use existing logic (backward compatibility)
     if (!page || !limit) {
+      if (["filters", "report"].includes(req.query.view)) {
+        const jobs = await Job.find(req.jobs || {})
+          .select("title status clientId CreatedBy assignedRecruiters assignedMentors leadRecruiter stages.name createdAt noOfPositions")
+          .populate("clientId", "companyName")
+          .sort({createdAt:-1}).lean();
+        return res.json({success:true,jobs});
+      }
       const jobs = await Job.find(req.jobs || {})
         .populate("assignedRecruiters", "name email")
         .populate("assignedMentors", "name email")

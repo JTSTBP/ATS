@@ -437,3 +437,20 @@ export function useJobList() {
   useEffect(() => { void fetchJobs(); }, [fetchJobs]);
   return context;
 }
+
+// Candidate screens need filter labels, assignments and stage names only.
+export function useJobFilters() {
+  const { user } = useAuth();
+  const [jobs,setJobs] = useState<Job[]>([]);
+  useEffect(() => {
+    if (!user?._id) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      loadJobs(API_URL + "?view=filters",controller.signal)
+        .then(data => { if (!controller.signal.aborted) setJobs(data.jobs || []); })
+        .catch(() => { if (!controller.signal.aborted) toast.error("Could not load requirement filters."); });
+    },0);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [user?._id]);
+  return jobs;
+}

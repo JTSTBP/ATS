@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthProvider";
-import { useCandidateContext } from "../../context/CandidatesProvider";
 import { useUserContext } from "../../context/UserProvider";
 import { ClipboardCheck, X } from "lucide-react";
 
@@ -20,7 +19,6 @@ interface Log {
 
 const ActivityLogs = ({ externalStartDate, externalEndDate }: { externalStartDate?: string; externalEndDate?: string }) => {
   const { user, getactivitylog } = useAuth();
-  const { fetchallCandidates } = useCandidateContext();
   const { users } = useUserContext();
   const [logs, setLogs] = useState<Log[]>([]);
   const [filteredlogs, setFilteredLogs] = useState<Log[]>([]);
@@ -34,7 +32,6 @@ const ActivityLogs = ({ externalStartDate, externalEndDate }: { externalStartDat
   const activeEndDate = externalEndDate || endDate;
 
   useEffect(() => {
-    fetchallCandidates();
   }, [user]);
 
   const fetchLogs = async () => {
