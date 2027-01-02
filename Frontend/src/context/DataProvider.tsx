@@ -1,10 +1,21 @@
 import axios from "axios";
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from "react";
 import { toast } from "react-toastify";
+import { useAuth } from "./AuthProvider";
 
 const API_BASE_URL =
   import.meta.env.VITE_BACKEND_URL;
 const API_URL = `${API_BASE_URL}/api/jobs`;
+
+async function loadJobs(url: string) {
+  const token = localStorage.getItem("token");
+  if (!token) throw new Error("Sign in again to load requirements.");
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (response.status === 401) throw new Error("Sign in again to load requirements.");
+  if (response.status === 403) throw new Error("Your account cannot access requirements. Contact Admin.");
+  if (!response.ok) throw new Error("Unable to load requirements. Please retry.");
+  return response.json();
+}
 
 export type Job = {
   _id?: string;
@@ -91,6 +102,7 @@ const JobContext = createContext<JobContextType | undefined>(undefined);
 export const JobProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
+  const { user } = useAuth();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -123,11 +135,11 @@ export const JobProvider: React.FC<{ children: React.ReactNode }> = ({
       };
 
       const queryParams = new URLSearchParams(params as any).toString();
-      const res = await fetch(`${API_URL}?${queryParams}`);
-      const data = await res.json();
+      const data = await loadJobs(`${API_URL}?${queryParams}`);
 
       if (request !== jobsRequest.current) return;
       if (data.success) {
+        setError(null);
         setPaginatedJobs(data.jobs);
         setPagination({
           currentPage: data.currentPage,
@@ -141,25 +153,27 @@ export const JobProvider: React.FC<{ children: React.ReactNode }> = ({
       if (request !== jobsRequest.current) return;
       setError(err.message);
       setPagination(prev => ({...prev, stats: undefined}));
-      toast.error("Failed to load jobs");
+      toast.error(err.message || "Failed to load jobs");
     } finally {
       if (request === jobsRequest.current) setLoading(false);
     }
   }, []);
 
   // 🔹 Fetch all jobs
+  const allJobsRequest = React.useRef(0);
   const fetchJobs = useCallback(async () => {
+    const request = ++allJobsRequest.current;
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(API_URL);
-      const data = await res.json();
+      const data = await loadJobs(API_URL);
+      if (request !== allJobsRequest.current) return;
       if (data.success) setJobs(data.jobs);
       else throw new Error(data.message || "Failed to fetch jobs");
     } catch (err: any) {
-      setError(err.message);
+      if (request === allJobsRequest.current) setError(err.message);
     } finally {
-      setLoading(false);
+      if (request === allJobsRequest.current) setLoading(false);
     }
   }, []);
 
@@ -335,10 +349,20 @@ export const JobProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, []);
 
-  // Auto-fetch jobs on mount
+  // Job visibility depends on the signed-in account.
   useEffect(() => {
-    fetchJobs();
-  }, [fetchJobs]);
+    if (user?._id) void fetchJobs();
+    return () => {
+      jobsRequest.current++;
+      allJobsRequest.current++;
+      setLoading(false);
+      setJobs([]);
+      setPaginatedJobs([]);
+      setJobsByUser([]);
+      setAssignedJobs([]);
+      setPagination({ currentPage: 1, totalPages: 1, totalJobs: 0, stats: undefined });
+    };
+  }, [fetchJobs, user?._id]);
 
   const contextValue = useMemo(() => ({
     jobs,
